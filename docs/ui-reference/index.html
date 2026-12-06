@@ -1,0 +1,1261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotel aspects: reference UI</title>
+<!--
+  Reference UI for the Vue + Spring Boot build. Not production code.
+
+  How it maps to the build:
+  - Two views, switched by the hash: #/ (search) and #/results?aspect=&city=&lat=&lng=&r= (results).
+    In Vue these become two routes with the same query params.
+  - The `api` object below fakes the Spring Boot API. Every function returns a Promise, like fetch would.
+    api.aspects()        -> GET /api/aspects            (autocomplete)
+    api.recommendations  -> GET /api/recommendations    (city + aspect; lat and lng only give each hotel's distance from the pin)
+    api.hotelDetail      -> new endpoint, not in architecture.md yet
+  - All hotels, scores and reviews are generated filler. The score scale (out of 10) is a placeholder:
+    the ranking formula is still open (docs/ranking.md).
+  - Open index.html?states to show a "Reference states" strip under the results list, for reviewing the
+    loading, empty and error states. Drop it in the real build.
+-->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<style>
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/barlow-400-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("fonts/barlow-400-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/barlow-500-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("fonts/barlow-500-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-600-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("fonts/barlow-600-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/barlow-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap; src: url("fonts/barlow-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+:root {
+  --ink: #5b1a3a;
+  --ink-2: #74274c;
+  --ink-text: #ffffff;
+  --ink-muted: #e3c3d2;
+  --ground: #f7f3f5;
+  --paper: #ffffff;
+  --text: #21151b;
+  --muted: #5d5258;
+  --rule: #e4dbe0;
+  --rule-strong: #bdaeb6;
+  --signal: #b8e62e;
+  --signal-soft: #eef8cf;
+  --pos: #1f6fb2;
+  --neu: #8d9096;
+  --neg: #b84a1f;
+  --r-sm: 2px;
+  --r-lg: 8px;
+  --rail-h: 56px;
+  --font: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; scrollbar-color: var(--rule-strong) var(--ground); }
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text);
+  background: var(--ground);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--signal-soft); color: var(--text); }
+input, button, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.rail :focus-visible, .dlg-head :focus-visible, .board th :focus-visible { outline-color: var(--signal); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.icon { width: 20px; height: 20px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+[hidden] { display: none !important; }
+
+/* Rail */
+.rail {
+  position: sticky; top: 0; z-index: 1000;
+  height: var(--rail-h);
+  display: flex; align-items: center; gap: 24px;
+  padding: 0 24px;
+  background: var(--ink); color: var(--ink-text);
+}
+.brand { color: inherit; text-decoration: none; font-weight: 700; font-size: 1.125rem; letter-spacing: 0.01em; }
+.brand:focus-visible { outline-color: var(--signal); }
+.rail-note { margin-left: auto; color: var(--ink-muted); font-size: 0.875rem; }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px;
+  border-radius: var(--r-sm); border: 1px solid transparent;
+  font-weight: 600; font-size: 1rem; text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.btn-primary { background: var(--ink); color: var(--ink-text); }
+.btn-primary:hover { background: var(--ink-2); }
+.btn-primary:disabled { background: #c9ccd2; color: #50545b; cursor: not-allowed; }
+.btn-ghost { background: transparent; color: var(--ink); border-color: var(--rule-strong); }
+.btn-ghost:hover { background: var(--paper); border-color: var(--ink); }
+.btn-block { width: 100%; }
+
+/* Search view */
+.first {
+  min-height: calc(100svh - var(--rail-h));
+  display: flex; flex-direction: column;
+  padding: 0 24px;
+}
+.first.is-compact { min-height: 0; }
+.intro { width: min(760px, 100%); margin: 0 auto; padding-top: clamp(48px, 16vh, 160px); }
+.first.is-compact .intro { padding-top: 48px; }
+.intro h1 { margin: 0 0 8px; font-size: 2.25rem; line-height: 1.15; font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
+.lede { margin: 0 0 28px; color: var(--muted); font-size: 1.125rem; }
+
+.searchbar { position: relative; }
+.searchbar-field {
+  display: flex; align-items: center; gap: 12px;
+  height: 64px; padding: 0 8px 0 20px;
+  background: var(--paper);
+  border: 2px solid var(--ink); border-radius: var(--r-sm);
+  box-shadow: 0 6px 20px -12px rgba(91, 26, 58, 0.28);
+}
+.searchbar-field:focus-within { outline: 3px solid var(--signal); outline-offset: 0; box-shadow: 0 0 0 5px var(--ink); }
+.searchbar-field .icon { color: var(--muted); }
+.searchbar input {
+  flex: 1; min-width: 0; height: 100%;
+  border: 0; outline: 0; background: transparent;
+  font-size: 1.25rem; font-weight: 500;
+}
+.searchbar input::placeholder { color: #6b6f76; font-weight: 400; }
+.searchbar input { caret-color: var(--ink); }
+.searchbar .btn { min-height: 48px; }
+.searchbar[aria-invalid="true"] .searchbar-field { border-color: var(--neg); }
+.hint { min-height: 1.5em; margin: 10px 0 0; color: var(--muted); font-size: 0.9375rem; }
+.hint.is-error { color: var(--neg); font-weight: 500; }
+
+.suggest {
+  position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 20;
+  margin: 0; padding: 6px 0; list-style: none;
+  background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--r-sm);
+  box-shadow: 0 12px 28px -14px rgba(91, 26, 58, 0.32);
+}
+.suggest li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 20px; cursor: pointer; font-size: 1.0625rem; }
+.suggest li[aria-selected="true"], .suggest li:hover { background: var(--signal-soft); }
+.suggest .count { color: var(--muted); font-size: 0.9375rem; }
+.suggest .empty { cursor: default; color: var(--muted); font-size: 0.9375rem; }
+.suggest .empty:hover { background: transparent; }
+
+.examples { width: min(760px, 100%); margin: auto auto 0; padding: 40px 0 32px; }
+.first.is-compact .examples { margin-top: 8px; padding: 0 0 32px; }
+.examples h2 { margin: 0 0 12px; font-size: 0.9375rem; font-weight: 600; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.chip {
+  min-height: 40px; padding: 0 14px;
+  background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--r-sm);
+  font-weight: 500; font-size: 0.9375rem;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+.chip:hover { border-color: var(--ink); }
+.chip[aria-pressed="true"] { background: var(--signal-soft); border-color: var(--ink); }
+.chip .count { color: var(--muted); font-weight: 400; margin-left: 6px; }
+
+.location {
+  scroll-margin-top: var(--rail-h);
+  display: grid; grid-template-columns: minmax(0, 1fr) 340px;
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  min-height: 560px; height: calc(100svh - var(--rail-h));
+  max-height: 820px;
+}
+.location.is-entering { animation: step-in 260ms var(--ease) both; }
+@keyframes step-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+.map { width: 100%; height: 100%; background: #ebe5e8; }
+.loc-panel { display: flex; flex-direction: column; gap: 20px; padding: 28px 24px; border-left: 1px solid var(--rule); overflow-y: auto; }
+.loc-panel h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+.loc-panel p { margin: 0; color: var(--muted); }
+.loc-panel .step-aspect { color: var(--text); }
+.loc-panel .step-aspect b { background: var(--signal-soft); padding: 0 4px; }
+
+.field-label { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-weight: 600; font-size: 0.9375rem; }
+.field-label output { font-weight: 700; }
+select {
+  width: 100%; min-height: 44px; padding: 0 12px;
+  background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--r-sm);
+}
+select:hover { border-color: var(--ink); }
+
+/* City plate: the station sign */
+.plate {
+  display: flex; flex-direction: column; gap: 2px;
+  min-height: 84px; padding: 14px 16px;
+  border-radius: var(--r-sm);
+  background: var(--ink); color: var(--ink-text);
+}
+.plate-name { font-size: 1.75rem; font-weight: 700; line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; }
+.plate-sub { color: var(--ink-muted); font-size: 0.875rem; }
+.plate.is-empty { background: transparent; color: var(--muted); border: 1px dashed var(--rule-strong); justify-content: center; }
+.plate.is-empty .plate-name { font-size: 1rem; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.plate.is-none { background: #fbeae6; color: var(--neg); border: 1px solid #efc3b9; }
+.plate.is-none .plate-name { font-size: 1.0625rem; letter-spacing: 0; text-transform: none; }
+.plate.is-none .plate-sub { color: #6e2a1c; }
+.why { font-size: 0.875rem; margin-top: -10px !important; }
+
+/* Map markers */
+.pin-icon svg { display: block; filter: drop-shadow(0 2px 2px rgba(0,0,0,0.3)); }
+.rank-marker { display: grid; place-items: center; }
+.rank-marker span {
+  display: grid; place-items: center;
+  width: 30px; height: 30px;
+  background: var(--ink); color: var(--ink-text);
+  border: 2px solid var(--paper); border-radius: var(--r-sm);
+  font: 700 0.875rem/1 var(--font);
+  box-shadow: 0 2px 6px -1px rgba(0,0,0,0.35);
+  transition: transform 120ms ease, background-color 120ms ease;
+}
+.rank-marker.is-active span { background: var(--signal); color: var(--ink); border-color: var(--ink); transform: scale(1.18); }
+.rank-marker.is-active { z-index: 1000 !important; }
+.leaflet-bar a { border-radius: var(--r-sm) !important; color: var(--ink); }
+.leaflet-container { font-family: var(--font); }
+.leaflet-container a.leaflet-attribution-flag { display: none !important; }
+
+/* Results view */
+.results { height: calc(100svh - var(--rail-h)); display: flex; flex-direction: column; }
+.query-bar {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 12px 24px;
+  background: var(--paper); border-bottom: 1px solid var(--rule);
+}
+.query { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 1.0625rem; }
+.query .q-aspect { font-weight: 700; background: var(--signal); color: var(--ink); padding: 2px 10px; border-radius: var(--r-sm); }
+.plate-inline { background: var(--ink); color: var(--ink-text); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 2px 10px; border-radius: var(--r-sm); }
+.query-bar .btn { margin-left: auto; min-height: 40px; }
+.view-toggle { display: none; }
+
+.results-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 45fr) minmax(0, 55fr); }
+.results-map { position: relative; border-right: 1px solid var(--rule); }
+.results-list { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; background: var(--ground); }
+.results-list > * { flex: none; }
+.list-head { padding: 24px 24px 12px; }
+.list-head h1 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+.list-head p { margin: 4px 0 0; color: var(--muted); }
+.list-body { padding: 0 24px; }
+
+/* The timetable */
+.board { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--rule); }
+.board th {
+  padding: 10px 12px;
+  background: var(--ink); color: var(--ink-text);
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  text-align: left; white-space: nowrap;
+}
+.board th.c-aspect { background: var(--signal); color: var(--ink); font-weight: 700; }
+.board td { padding: 12px; border-top: 1px solid var(--rule); vertical-align: middle; }
+.board td + td { border-left: 1px solid var(--rule); }
+.board th + th { border-left: 1px solid var(--ink-2); }
+.board th.c-aspect, .board th.c-aspect + th { border-left-color: var(--ink); }
+.rank-plate {
+  display: inline-grid; place-items: center; width: 28px; height: 28px;
+  background: var(--ink); color: var(--ink-text); border-radius: var(--r-sm);
+  font-size: 0.875rem; font-weight: 700;
+}
+tr.is-active .rank-plate { background: var(--signal); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
+.c-aspect .score.is-thin { color: var(--muted); font-weight: 500; }
+.dist-long { display: inline; }
+.board tbody tr { cursor: pointer; transition: background-color 120ms ease; }
+.board tbody tr:hover { background: #f8f4f6; }
+.board tbody tr.is-active { background: var(--signal-soft); }
+.board tbody tr.is-active td.c-aspect { background: var(--signal); }
+.c-rank { width: 48px; text-align: center !important; font-weight: 700; font-size: 1.125rem; }
+.c-aspect { width: 108px; background: #f6fbe6; text-align: right !important; }
+.c-num { width: 92px; text-align: right !important; }
+.c-aspect .score { font-size: 1.375rem; font-weight: 700; line-height: 1.1; }
+.c-aspect .thin { display: block; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+.c-num { color: var(--muted); font-weight: 500; }
+.hotel-link {
+  padding: 0; border: 0; background: none; text-align: left;
+  font-size: 1.0625rem; font-weight: 600; color: var(--text);
+  text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px;
+  transition: text-decoration-color 120ms ease;
+}
+tr:hover .hotel-link, .hotel-link:hover { text-decoration-color: var(--ink); }
+.hotel-sub { display: block; color: var(--muted); font-size: 0.875rem; }
+.hotel-sub.no-loc { color: #8a5a00; }
+
+.skel { display: block; height: 12px; border-radius: var(--r-sm); background: linear-gradient(90deg, #ebe3e7 0%, #f6f2f4 50%, #ebe3e7 100%); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+.state {
+  padding: 32px 28px; background: var(--paper); border: 1px solid var(--rule);
+}
+.state h2 { margin: 0 0 6px; font-size: 1.25rem; }
+.state p { margin: 0 0 16px; color: var(--muted); max-width: 60ch; }
+.state.is-error { border-color: #efc3b9; }
+.state.is-error h2 { color: var(--neg); }
+.state .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.state h3 { margin: 20px 0 8px; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
+
+.pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 24px; }
+.pager-info { color: var(--muted); font-size: 0.9375rem; }
+.pager-pages { display: flex; gap: 4px; }
+.page-btn {
+  min-width: 40px; min-height: 40px; padding: 0 10px;
+  background: var(--paper); border: 1px solid var(--rule-strong); border-radius: var(--r-sm);
+  font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.page-btn:hover:not(:disabled) { border-color: var(--ink); }
+.page-btn[aria-current="page"] { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+.page-btn:disabled { color: #9a9ca1; cursor: not-allowed; }
+
+.ref-states {
+  margin-top: auto;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 12px 24px; border-top: 1px dashed var(--rule-strong);
+  color: var(--muted); font-size: 0.8125rem;
+}
+.ref-states button { min-height: 32px; padding: 0 10px; background: transparent; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); font-size: 0.8125rem; }
+.ref-states button[aria-pressed="true"] { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+
+/* Hotel dialog */
+dialog.detail {
+  width: min(820px, calc(100vw - 32px)); max-height: calc(100svh - 48px);
+  padding: 0; border: 0; border-radius: var(--r-lg);
+  background: var(--paper); color: var(--text);
+  box-shadow: 0 24px 60px -20px rgba(45, 12, 28, 0.5);
+}
+dialog.detail::backdrop { background: rgba(45, 12, 28, 0.55); }
+dialog.detail[open] { animation: dlg-in 200ms var(--ease) both; }
+@keyframes dlg-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.dlg-head {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: flex-start; gap: 16px;
+  padding: 20px 24px; background: var(--ink); color: var(--ink-text);
+}
+.dlg-head h2 { margin: 0; font-size: 1.5rem; line-height: 1.2; }
+.dlg-head .sub { margin: 4px 0 0; color: var(--ink-muted); font-size: 0.9375rem; }
+.dlg-head .guest { margin-left: auto; text-align: right; white-space: nowrap; }
+.dlg-head .guest b { display: block; font-size: 1.5rem; line-height: 1.1; }
+.dlg-head .guest span { color: var(--ink-muted); font-size: 0.8125rem; }
+.close-btn {
+  display: grid; place-items: center; flex: none;
+  width: 40px; height: 40px; margin: -4px -8px 0 0;
+  background: transparent; border: 1px solid transparent; border-radius: var(--r-sm); color: var(--ink-text);
+}
+.close-btn:hover { border-color: var(--ink-muted); }
+.dlg-body { padding: 8px 24px 24px; }
+.dlg-section { padding: 20px 0; border-bottom: 1px solid var(--rule); }
+.dlg-section:last-child { border-bottom: 0; }
+.dlg-section h3 { margin: 0 0 14px; font-size: 1.0625rem; font-weight: 700; }
+.dlg-section h3 .asp-tag { background: var(--signal); color: var(--ink); padding: 1px 8px; border-radius: var(--r-sm); }
+
+.aspect-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 32px; }
+.compare-row { display: grid; grid-template-columns: 112px minmax(0, 1fr) 44px; align-items: center; gap: 12px; margin-bottom: 10px; }
+.compare-row .label { font-size: 0.9375rem; color: var(--muted); }
+.compare-row .val { text-align: right; font-weight: 700; font-size: 1.125rem; }
+.compare-row.is-hotel .label { color: var(--text); font-weight: 600; }
+.track { position: relative; height: 12px; background: #ebe3e7; border-radius: var(--r-sm); overflow: hidden; }
+.fill { height: 100%; background: var(--ink); }
+.fill.is-city { background: var(--rule-strong); }
+.diff { margin: 4px 0 0; font-size: 0.9375rem; }
+.diff b { color: var(--ink); }
+.split-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.split-head b { font-size: 1.125rem; }
+.split-head span { color: var(--muted); font-size: 0.9375rem; }
+.split { display: flex; height: 12px; border-radius: var(--r-sm); overflow: hidden; background: #ebe3e7; gap: 2px; }
+.split i { display: block; height: 100%; }
+.split .s-pos { background: var(--pos); }
+.split .s-neu { background: var(--neu); }
+.split .s-neg { background: var(--neg); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 0.875rem; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend .sw { width: 10px; height: 10px; border-radius: 1px; }
+.thin-note { margin: 16px 0 0; padding: 10px 14px; background: #f3f9dc; border: 1px solid #c9dd7c; border-radius: var(--r-sm); font-size: 0.9375rem; }
+
+.aspect-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.mini { width: 100%; border-collapse: collapse; }
+.mini caption { text-align: left; font-weight: 600; font-size: 0.9375rem; padding-bottom: 8px; }
+.mini th { text-align: left; padding: 6px 8px; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--rule-strong); }
+.mini td { padding: 8px; border-bottom: 1px solid var(--rule); }
+.mini .n { text-align: right; }
+.mini td.n { color: var(--muted); }
+.mini td.sc { font-weight: 700; }
+.mini .none { color: var(--muted); font-size: 0.9375rem; padding: 8px; }
+.mini-note { margin: 10px 0 0; color: var(--muted); font-size: 0.8125rem; }
+
+.reviews { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.review { padding: 14px 16px; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.review p { margin: 0 0 8px; font-size: 1.0625rem; line-height: 1.5; max-width: 68ch; }
+.review mark { background: var(--signal-soft); color: inherit; padding: 0 3px; border-bottom: 2px solid var(--signal); }
+.review .op { font-weight: 700; }
+.review-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 0.875rem; }
+.sent { font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.sent::before { content: ""; width: 8px; height: 8px; border-radius: 1px; background: currentColor; }
+.sent.pos { color: var(--pos); }
+.sent.neu { color: #62656b; }
+.sent.neg { color: var(--neg); }
+.review-legend { margin: 12px 0 0; color: var(--muted); font-size: 0.8125rem; }
+.filler { margin: 0; padding: 12px 24px; color: var(--muted); font-size: 0.8125rem; border-top: 1px solid var(--rule); }
+
+@media (max-width: 960px) {
+  .location { grid-template-columns: 1fr; height: auto; max-height: none; }
+  .location .map { height: 56svh; min-height: 320px; }
+  .loc-panel { border-left: 0; border-top: 1px solid var(--rule); }
+  .results-grid { grid-template-columns: 1fr; }
+  .results-map { border-right: 0; }
+  .view-toggle { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: var(--r-sm); overflow: hidden; }
+  .view-toggle button { min-height: 40px; padding: 0 14px; border: 0; background: var(--paper); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .view-toggle button[aria-pressed="true"] { background: var(--ink); color: var(--ink-text); }
+  .results[data-pane="list"] .results-map { display: none; }
+  .results[data-pane="map"] .results-list { display: none; }
+  .query-bar .btn { margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .rail { padding: 0 16px; }
+  .rail-note { font-size: 0.8125rem; }
+  .first { padding: 0 16px; }
+  .intro h1 { font-size: 1.75rem; }
+  .lede { font-size: 1rem; }
+  .searchbar-field { height: auto; flex-wrap: wrap; padding: 10px 10px 10px 14px; }
+  .searchbar input { height: 44px; font-size: 1.125rem; }
+  .searchbar .btn { width: 100%; }
+  .query-bar { padding: 10px 16px; }
+  .list-head { padding: 20px 16px 10px; }
+  .list-body { padding: 0; }
+  .board { border-left: 0; border-right: 0; }
+  .c-overall { display: none; }
+  .c-num { width: 72px; }
+  .c-aspect { width: 84px; }
+  .board td, .board th { padding-left: 8px; padding-right: 8px; }
+  .dist-long { display: none; }
+  .pager { padding: 16px; }
+  .ref-states { padding: 12px 16px; }
+  dialog.detail { width: 100vw; max-width: 100vw; height: 100svh; max-height: 100svh; margin: 0; border-radius: 0; }
+  .dlg-head { position: sticky; flex-wrap: wrap; gap: 4px 12px; padding: 14px 56px 14px 16px; }
+  .dlg-head h2 { font-size: 1.25rem; }
+  .dlg-head .sub { margin-top: 2px; font-size: 0.875rem; }
+  .dlg-head .guest { margin-left: 0; text-align: left; width: 100%; }
+  .dlg-head .guest b { display: inline; font-size: 1rem; margin-right: 4px; }
+  .close-btn { position: absolute; top: 10px; right: 10px; margin: 0; }
+  .dlg-body { padding: 4px 16px 16px; }
+  .aspect-grid, .aspect-cols { grid-template-columns: 1fr; gap: 24px; }
+  .filler { padding: 12px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z"/><path d="M9 4v14M15 6v14"/></symbol>
+</svg>
+
+<header class="rail">
+  <a class="brand" href="#/">Hotel aspects</a>
+  <span class="rail-note">Reference UI, filler data</span>
+</header>
+
+<!-- View 1: search -->
+<main id="view-search">
+  <div class="first" id="first">
+    <section class="intro" aria-labelledby="intro-h">
+      <h1 id="intro-h">Find a hotel by the one thing you care about</h1>
+      <p class="lede">Name an aspect. We rank hotels by what reviewers said about it.</p>
+      <form class="searchbar" id="aspect-form" role="search" novalidate>
+        <div class="searchbar-field">
+          <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+          <label for="aspect-input" class="sr-only">Aspect</label>
+          <input id="aspect-input" type="text" role="combobox" aria-autocomplete="list"
+                 aria-expanded="false" aria-controls="aspect-list" aria-describedby="aspect-hint"
+                 autocomplete="off" spellcheck="false" placeholder="breakfast, staff, quiet room">
+          <button class="btn btn-primary" type="submit">Next: choose area <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>
+        </div>
+        <ul class="suggest" id="aspect-list" role="listbox" aria-label="Aspects in reviews" hidden></ul>
+      </form>
+      <p class="hint" id="aspect-hint" aria-live="polite">Start typing to see aspects reviewers mention.</p>
+    </section>
+    <section class="examples" aria-labelledby="examples-h">
+      <h2 id="examples-h">Popular aspects</h2>
+      <ul class="chips" id="example-chips"></ul>
+    </section>
+  </div>
+
+  <section class="location" id="location-step" aria-labelledby="loc-h" hidden>
+    <div class="map" id="search-map" role="application" aria-label="Map. Click to drop a pin."></div>
+    <aside class="loc-panel">
+      <div>
+        <h2 id="loc-h">Where are you staying?</h2>
+        <p class="step-aspect" id="step-aspect"></p>
+      </div>
+      <p>Click the map to drop a pin, or drag the pin to move it. We work out the city from the pin.</p>
+      <div class="plate is-empty" id="city-plate" aria-live="polite">
+        <span class="plate-name">No pin yet</span>
+      </div>
+      <div>
+        <label class="field-label" for="city-select">Or pick a city</label>
+        <select id="city-select"><option value="">Choose a city</option></select>
+      </div>
+      <button class="btn btn-primary btn-block" id="search-btn" type="button" disabled aria-describedby="search-why">Search hotels</button>
+      <p class="why" id="search-why">Drop a pin to continue.</p>
+    </aside>
+  </section>
+</main>
+
+<!-- View 2: results -->
+<main id="view-results" class="results" data-pane="list" hidden>
+  <div class="query-bar">
+    <p class="query" id="query" style="margin:0"></p>
+    <div class="view-toggle" role="group" aria-label="Show">
+      <button type="button" data-pane="list" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>List</button>
+      <button type="button" data-pane="map" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg>Map</button>
+    </div>
+    <a class="btn btn-ghost" href="#/">Change search</a>
+  </div>
+  <div class="results-grid">
+    <div class="results-map map" id="results-map" aria-label="Map of the hotels on this page"></div>
+    <section class="results-list" aria-labelledby="results-h">
+      <div class="list-head">
+        <h1 id="results-h">Hotels</h1>
+        <p id="results-count" aria-live="polite"></p>
+      </div>
+      <div class="list-body" id="results-body"></div>
+      <nav class="pager" id="pager" aria-label="Result pages"></nav>
+      <div class="ref-states" id="ref-states" role="group" aria-label="Reference states" hidden>
+        <span>Reference states:</span>
+        <button type="button" data-ref="data" aria-pressed="true">Live result</button>
+        <button type="button" data-ref="loading" aria-pressed="false">Loading</button>
+        <button type="button" data-ref="empty" aria-pressed="false">Empty</button>
+        <button type="button" data-ref="error" aria-pressed="false">Error</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<dialog class="detail" id="hotel-dialog" aria-labelledby="dlg-title"></dialog>
+
+<script>
+"use strict";
+
+/* ---------- Filler data ---------- */
+
+const CITIES = [
+  { id: "london",    name: "London",    country: "United Kingdom", lat: 51.5074, lng: -0.1278 },
+  { id: "paris",     name: "Paris",     country: "France",         lat: 48.8566, lng: 2.3522 },
+  { id: "amsterdam", name: "Amsterdam", country: "Netherlands",    lat: 52.3676, lng: 4.9041 },
+  { id: "barcelona", name: "Barcelona", country: "Spain",          lat: 41.3874, lng: 2.1686 },
+  { id: "milan",     name: "Milan",     country: "Italy",          lat: 45.4642, lng: 9.1900 },
+  { id: "vienna",    name: "Vienna",    country: "Austria",        lat: 48.2082, lng: 16.3738 },
+];
+const CITY_RESOLVE_KM = 30;
+
+// Aspect vocabulary with mention counts across all reviews (filler).
+const ASPECTS = [
+  ["room", 9120], ["staff", 8470], ["location", 7950], ["breakfast", 6210], ["bed", 4380],
+  ["bathroom", 3320], ["shower", 2140], ["wifi", 1980], ["view", 1720], ["price", 1650],
+  ["reception", 1340], ["noise", 1210], ["bar", 1090], ["restaurant", 1040], ["cleanliness", 920],
+  ["air conditioning", 690], ["coffee", 610], ["pillow", 540], ["decor", 470], ["pool", 410],
+  ["parking", 380], ["lift", 360], ["balcony", 310], ["gym", 290], ["spa", 230],
+].map(([name, mentions]) => ({ name, mentions }));
+const EXAMPLES = ["room", "staff", "breakfast", "location", "bed", "wifi", "noise", "view"];
+
+const NAME_PARTS = ["Linden", "Harbour", "Meridian", "Juniper", "Saint Clair", "Arbor", "Corso", "Alder",
+  "Wren", "Halden", "Marlow", "Belvue", "Cobalt", "Ostra", "Larch", "Vesper", "Calder", "Nordlys", "Tamsin", "Pell"];
+const NAME_TYPES = ["Hotel", "House", "Rooms", "Residence", "Inn", "Suites"];
+const COUNTRIES = ["Ireland", "Germany", "Spain", "Australia", "Canada", "Italy", "the Netherlands", "the United States", "Poland", "Sweden"];
+const STAYS = ["Couple", "Solo traveller", "Family", "Business trip", "Group"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// {a} = aspect, *word* = opinion word the extractor paired with it.
+const TEMPLATES = {
+  pos: [
+    "The {a} was *excellent*, far better than we expected for the price.",
+    "*Loved* the {a}. We would book again just for that.",
+    "Really *impressed* by the {a}; it felt properly looked after.",
+    "*Great* {a}, and the rest of the stay matched it.",
+    "The {a} was *spotless* and *comfortable* from the first night.",
+  ],
+  neu: [
+    "The {a} was *fine*, nothing special either way.",
+    "The {a} was *okay* for a short stay.",
+  ],
+  neg: [
+    "The {a} was a *let-down* and nobody seemed to care when we said so.",
+    "*Disappointed* by the {a}; it did not match the photos.",
+  ],
+};
+
+function mulberry32(seed) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function pick(rnd, list) { return list[Math.floor(rnd() * list.length)]; }
+
+function buildHotels(city, ci) {
+  const rnd = mulberry32(1000 + ci);
+  const used = new Set();
+  const hotels = [];
+  for (let i = 0; i < 60; i++) {
+    let name;
+    do {
+      const part = pick(rnd, NAME_PARTS), type = pick(rnd, NAME_TYPES), form = Math.floor(rnd() * 3);
+      name = form === 0 ? `Hotel ${part}` : form === 1 ? `The ${part} ${type}` : `${part} ${type}`;
+    } while (used.has(name));
+    used.add(name);
+    const noCoords = i === 7 || i === 23 || i === 41; // hotels the geocoder could not place
+    let lat = null, lng = null;
+    if (!noCoords) {
+      // Keep filler hotels at least 0.7 km apart so map markers do not hide each other.
+      for (let tries = 0; tries < 40; tries++) {
+        const angle = rnd() * Math.PI * 2, km = Math.sqrt(rnd()) * 6.5;
+        lat = city.lat + (km * Math.cos(angle)) / 111;
+        lng = city.lng + (km * Math.sin(angle)) / (111 * Math.cos(city.lat * Math.PI / 180));
+        if (hotels.every(h => h.lat == null || haversineKm(lat, lng, h.lat, h.lng) >= 0.7)) break;
+      }
+    }
+    hotels.push({ id: `${city.id}-${i}`, name, cityId: city.id, lat, lng, overall: Math.round((6.6 + rnd() * 2.8) * 10) / 10 });
+  }
+  return hotels;
+}
+const HOTELS = Object.fromEntries(CITIES.map((c, i) => [c.id, buildHotels(c, i)]));
+const HOTEL_BY_ID = Object.fromEntries(Object.values(HOTELS).flat().map(h => [h.id, h]));
+
+function aspectStats(hotel, aspectName) {
+  const aspect = ASPECTS.find(a => a.name === aspectName);
+  if (!aspect) return null;
+  const rnd = mulberry32(hashStr(hotel.id + "|" + aspectName));
+  const popularity = aspect.mentions / ASPECTS[0].mentions;
+  if (rnd() > 0.35 + popularity * 0.6) return null; // nobody mentioned it for this hotel
+  const mentions = 1 + Math.floor(Math.pow(rnd(), 3) * 70 * (0.2 + popularity));
+  // Aspect quality follows the hotel's overall rating, plus noise, so the dialog's numbers agree with each other.
+  const base = 0.35 + ((hotel.overall - 6.6) / 2.8) * 0.55;
+  const p = Math.min(0.95, Math.max(0.05, base + (rnd() - 0.5) * 0.45));
+  let pos = 0, neu = 0, neg = 0;
+  for (let k = 0; k < mentions; k++) {
+    const y = rnd();
+    if (y < p) pos++; else if (y < p + (1 - p) * 0.4) neu++; else neg++;
+  }
+  return { mentions, pos, neu, neg, score: Math.round(((pos + neu * 0.5) / mentions) * 100) / 10 };
+}
+
+function haversineKm(aLat, aLng, bLat, bLng) {
+  const r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(x));
+}
+function resolveCity(lat, lng) {
+  let best = null;
+  for (const c of CITIES) {
+    const d = haversineKm(lat, lng, c.lat, c.lng);
+    if (!best || d < best.km) best = { city: c, km: d };
+  }
+  return best.km <= CITY_RESOLVE_KM ? best : null;
+}
+
+/* ---------- Fake API (stands in for Spring Boot) ---------- */
+
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const api = {
+  async aspects() { return ASPECTS; },
+  async recommendations({ aspect, cityId, lat, lng }) {
+    await delay(450);
+    const cityHotels = HOTELS[cityId] || [];
+    const rows = [];
+    let citySum = 0, cityN = 0;
+    for (const h of cityHotels) {
+      const s = aspectStats(h, aspect);
+      if (!s) continue;
+      citySum += s.score; cityN++;
+      const distKm = h.lat == null ? null : haversineKm(lat, lng, h.lat, h.lng);
+      rows.push({ hotel: h, distKm, ...s });
+    }
+    rows.sort((a, b) => b.score - a.score || b.mentions - a.mentions);
+    rows.forEach((row, i) => { row.rank = i + 1; });
+    return { rows, cityAverage: cityN ? Math.round((citySum / cityN) * 10) / 10 : null };
+  },
+  async hotelDetail(hotelId, aspect) {
+    const hotel = HOTEL_BY_ID[hotelId];
+    const all = ASPECTS.map(a => ({ name: a.name, ...(aspectStats(hotel, a.name) || { mentions: 0 }) }))
+      .filter(a => a.mentions >= 2)
+      .sort((a, b) => b.score - a.score || b.mentions - a.mentions);
+    const top = all.slice(0, 3);
+    const bottom = all.slice(Math.max(3, all.length - 3)).reverse();
+    return { hotel, top, bottom, reviews: buildReviews(hotel, aspect, aspectStats(hotel, aspect)) };
+  },
+};
+
+function buildReviews(hotel, aspect, stats) {
+  if (!stats) return [];
+  const rnd = mulberry32(hashStr("rev|" + hotel.id + "|" + aspect));
+  const out = [];
+  const take = (kind, n) => {
+    const pool = [...TEMPLATES[kind]];
+    for (let i = 0; i < n && out.length < 3; i++) {
+      const t = pool.splice(Math.floor(rnd() * pool.length), 1)[0] || TEMPLATES[kind][0];
+      out.push({
+        kind, text: t,
+        from: pick(rnd, COUNTRIES), stay: pick(rnd, STAYS),
+        date: `${pick(rnd, MONTHS)} ${2016 + Math.floor(rnd() * 2)}`,
+      });
+    }
+  };
+  take("pos", stats.pos); take("neu", stats.neu); take("neg", stats.neg);
+  return out;
+}
+
+/* ---------- Helpers ---------- */
+
+const $ = sel => document.querySelector(sel);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const fmt1 = n => n.toFixed(1);
+const icon = id => `<svg class="icon" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+function editDistance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+/* ---------- State ---------- */
+
+const state = {
+  aspect: "",
+  lat: null, lng: null, cityId: null,
+};
+const OSM = {
+  url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  options: { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
+};
+
+/* ---------- Search view ---------- */
+
+const aspectForm = $("#aspect-form");
+const aspectInput = $("#aspect-input");
+const aspectList = $("#aspect-list");
+const aspectHint = $("#aspect-hint");
+let activeOption = -1;
+let searchMap = null, pinMarker = null;
+
+const pinIcon = L.divIcon({
+  className: "pin-icon",
+  iconSize: [32, 42], iconAnchor: [16, 40],
+  html: '<svg width="32" height="42" viewBox="0 0 32 42" aria-hidden="true"><path d="M16 1C7.7 1 1 7.6 1 15.8 1 27 16 41 16 41s15-14 15-25.2C31 7.6 24.3 1 16 1Z" fill="#5b1a3a" stroke="#fff" stroke-width="2"/><circle cx="16" cy="16" r="5.5" fill="#b8e62e"/></svg>',
+});
+
+function renderExamples() {
+  $("#example-chips").innerHTML = EXAMPLES.map(name => {
+    const a = ASPECTS.find(x => x.name === name);
+    return `<li><button type="button" class="chip" data-aspect="${esc(name)}" aria-pressed="false">${esc(cap(name))}<span class="count">${a.mentions.toLocaleString("en-GB")}</span></button></li>`;
+  }).join("");
+}
+function syncChips() {
+  document.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", String(c.dataset.aspect === state.aspect)));
+}
+
+function suggestions(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return [];
+  return ASPECTS.filter(a => a.name.includes(q)).slice(0, 6);
+}
+function openList(q) {
+  const items = suggestions(q);
+  activeOption = -1;
+  if (!q.trim()) { closeList(); return; }
+  aspectList.innerHTML = items.length
+    ? items.map((a, i) => `<li role="option" id="opt-${i}" data-aspect="${esc(a.name)}" aria-selected="false"><span>${esc(a.name)}</span><span class="count">${a.mentions.toLocaleString("en-GB")} mentions</span></li>`).join("")
+    : `<li class="empty" role="option" aria-disabled="true" aria-selected="false">No reviews mention "${esc(q.trim())}". You can still search for it.</li>`;
+  aspectList.hidden = false;
+  aspectInput.setAttribute("aria-expanded", "true");
+}
+function closeList() {
+  aspectList.hidden = true;
+  aspectInput.setAttribute("aria-expanded", "false");
+  aspectInput.removeAttribute("aria-activedescendant");
+  activeOption = -1;
+}
+function moveActive(step) {
+  const opts = [...aspectList.querySelectorAll('[role="option"]:not([aria-disabled])')];
+  if (!opts.length) return;
+  activeOption = (activeOption + step + opts.length) % opts.length;
+  opts.forEach((o, i) => o.setAttribute("aria-selected", String(i === activeOption)));
+  aspectInput.setAttribute("aria-activedescendant", opts[activeOption].id);
+}
+
+function setAspect(name) {
+  const value = name.trim().toLowerCase();
+  if (!value) {
+    aspectForm.setAttribute("aria-invalid", "true");
+    aspectHint.textContent = "Type an aspect, or pick one of the popular ones below.";
+    aspectHint.classList.add("is-error");
+    aspectInput.focus();
+    return;
+  }
+  aspectForm.removeAttribute("aria-invalid");
+  aspectHint.classList.remove("is-error");
+  state.aspect = value;
+  aspectInput.value = value;
+  closeList();
+  syncChips();
+  const known = ASPECTS.find(a => a.name === value);
+  aspectHint.textContent = known
+    ? `${known.mentions.toLocaleString("en-GB")} reviews mention ${value}. Now choose the area.`
+    : `No reviews mention "${value}" yet. You can still search, or pick another aspect.`;
+  $("#step-aspect").innerHTML = `Ranking by <b>${esc(value)}</b>.`;
+  showLocationStep();
+  updateSearchButton();
+}
+
+function showLocationStep() {
+  const step = $("#location-step");
+  const wasHidden = step.hidden;
+  $("#first").classList.add("is-compact");
+  step.hidden = false;
+  if (wasHidden) {
+    step.classList.add("is-entering");
+    step.addEventListener("animationend", () => step.classList.remove("is-entering"), { once: true });
+  }
+  initSearchMap();
+  requestAnimationFrame(() => {
+    searchMap.invalidateSize();
+    if (wasHidden) step.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  });
+}
+
+function initSearchMap() {
+  if (searchMap) return;
+  searchMap = L.map("search-map", { zoomControl: true }).setView([48.6, 7.5], 5);
+  L.tileLayer(OSM.url, OSM.options).addTo(searchMap);
+  searchMap.on("click", e => placePin(e.latlng.lat, e.latlng.lng, true));
+  if (state.lat != null) placePin(state.lat, state.lng, false);
+}
+
+function placePin(lat, lng, zoomIn) {
+  state.lat = lat; state.lng = lng;
+  if (!pinMarker) {
+    pinMarker = L.marker([lat, lng], { icon: pinIcon, draggable: true, keyboard: true, title: "Your pin" }).addTo(searchMap);
+    pinMarker.on("dragend", () => { const p = pinMarker.getLatLng(); placePin(p.lat, p.lng, false); });
+  } else {
+    pinMarker.setLatLng([lat, lng]);
+  }
+  const hit = resolveCity(lat, lng);
+  state.cityId = hit ? hit.city.id : null;
+  $("#city-select").value = state.cityId || "";
+  renderPlate(hit);
+  if (zoomIn && hit && searchMap.getZoom() < 10) searchMap.setView([lat, lng], 12);
+  updateSearchButton();
+}
+
+function renderPlate(hit) {
+  const plate = $("#city-plate");
+  if (state.lat == null) {
+    plate.className = "plate is-empty";
+    plate.innerHTML = '<span class="plate-name">No pin yet</span>';
+  } else if (!hit) {
+    plate.className = "plate is-none";
+    plate.innerHTML = `<span class="plate-name">No hotels near this pin</span><span class="plate-sub">The data covers ${CITIES.map(c => c.name).join(", ")}. Drop the pin in one of them.</span>`;
+  } else {
+    plate.className = "plate";
+    plate.innerHTML = `<span class="plate-name">${esc(hit.city.name)}</span><span class="plate-sub">${esc(hit.city.country)}, pin ${fmt1(hit.km)} km from the centre</span>`;
+  }
+}
+
+function updateSearchButton() {
+  const btn = $("#search-btn"), why = $("#search-why");
+  const ready = state.aspect && state.cityId;
+  btn.disabled = !ready;
+  why.textContent = !state.aspect ? "Enter an aspect first."
+    : state.lat == null ? "Drop a pin to continue."
+    : !state.cityId ? "Move the pin into a city we have hotels for."
+    : `Hotels across ${CITIES.find(c => c.id === state.cityId).name}.`;
+}
+
+function initSearchView() {
+  renderExamples();
+  $("#city-select").innerHTML += CITIES.map(c => `<option value="${c.id}">${esc(c.name)}, ${esc(c.country)}</option>`).join("");
+
+  aspectInput.addEventListener("input", () => {
+    aspectForm.removeAttribute("aria-invalid");
+    aspectHint.classList.remove("is-error");
+    openList(aspectInput.value);
+  });
+  aspectInput.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); if (aspectList.hidden) openList(aspectInput.value); moveActive(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
+    else if (e.key === "Escape") { closeList(); }
+    else if (e.key === "Enter" && activeOption >= 0) {
+      e.preventDefault();
+      const opt = aspectList.querySelectorAll('[role="option"]:not([aria-disabled])')[activeOption];
+      setAspect(opt.dataset.aspect);
+    }
+  });
+  aspectInput.addEventListener("blur", () => setTimeout(closeList, 120));
+  aspectList.addEventListener("mousedown", e => {
+    const li = e.target.closest("[data-aspect]");
+    if (li) { e.preventDefault(); setAspect(li.dataset.aspect); }
+  });
+  aspectForm.addEventListener("submit", e => { e.preventDefault(); setAspect(aspectInput.value); });
+  $("#example-chips").addEventListener("click", e => {
+    const chip = e.target.closest(".chip");
+    if (chip) setAspect(chip.dataset.aspect);
+  });
+
+  $("#city-select").addEventListener("change", e => {
+    const city = CITIES.find(c => c.id === e.target.value);
+    if (!city) return;
+    initSearchMap();
+    searchMap.setView([city.lat, city.lng], 12);
+    placePin(city.lat, city.lng, false);
+  });
+  $("#search-btn").addEventListener("click", () => {
+    const p = new URLSearchParams({ aspect: state.aspect, city: state.cityId, lat: state.lat.toFixed(5), lng: state.lng.toFixed(5) });
+    location.hash = `#/results?${p}`;
+  });
+}
+
+/* ---------- Results view ---------- */
+
+const PAGE_SIZE = 10;
+const results = { query: null, data: null, page: 1, ref: "data", activeId: null };
+let resultsMap = null, resultsLayer = null, markersById = {};
+
+function initResultsMap() {
+  if (resultsMap) return;
+  resultsMap = L.map("results-map", { zoomControl: true });
+  L.tileLayer(OSM.url, OSM.options).addTo(resultsMap);
+  resultsLayer = L.layerGroup().addTo(resultsMap);
+}
+
+async function loadResults(query) {
+  results.query = query;
+  results.page = 1;
+  results.activeId = null;
+  results.data = null;
+  renderResults();
+  const data = await api.recommendations(query);
+  if (results.query !== query) return; // a newer search replaced this one
+  results.data = data;
+  renderResults();
+}
+
+function currentState() {
+  if (results.ref !== "data") return results.ref;
+  if (!results.data) return "loading";
+  return results.data.rows.length ? "data" : "empty";
+}
+
+function renderResults() {
+  const q = results.query;
+  const city = CITIES.find(c => c.id === q.cityId);
+  $("#query").innerHTML = `<span class="q-aspect">${esc(q.aspect)}</span><span>in</span><span class="plate-inline">${esc(city.name)}</span>`;
+  $("#results-h").textContent = `Hotels ranked by ${q.aspect}`;
+  document.querySelectorAll(".ref-states button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.ref === results.ref)));
+
+  const view = currentState();
+  const body = $("#results-body");
+  body.setAttribute("aria-busy", String(view === "loading"));
+  const pager = $("#pager");
+
+  if (view === "loading") {
+    $("#results-count").textContent = "Loading hotels…";
+    body.innerHTML = boardHtml(q.aspect, Array.from({ length: PAGE_SIZE }, () => null));
+    pager.hidden = true;
+    drawMarkers([]);
+    return;
+  }
+  if (view === "error") {
+    $("#results-count").textContent = "";
+    body.innerHTML = `<div class="state is-error" role="alert"><h2>Could not load hotels</h2><p>The hotel service did not answer. Your search is kept, so trying again is safe.</p><div class="actions"><button type="button" class="btn btn-primary" data-act="retry">Try again</button></div></div>`;
+    pager.hidden = true;
+    drawMarkers([]);
+    return;
+  }
+  if (view === "empty") {
+    $("#results-count").textContent = "No hotels found";
+    body.innerHTML = emptyHtml(q, city);
+    pager.hidden = true;
+    drawMarkers([]);
+    return;
+  }
+
+  const rows = results.data.rows;
+  const pages = Math.ceil(rows.length / PAGE_SIZE);
+  results.page = Math.min(results.page, pages);
+  const start = (results.page - 1) * PAGE_SIZE;
+  const pageRows = rows.slice(start, start + PAGE_SIZE);
+  $("#results-count").textContent = `${rows.length} hotels in ${city.name} whose reviews mention ${q.aspect}.`;
+  body.innerHTML = boardHtml(q.aspect, pageRows);
+  pager.hidden = pages <= 1;
+  pager.innerHTML = pagerHtml(results.page, pages, start, pageRows.length, rows.length);
+  drawMarkers(pageRows);
+}
+
+function boardHtml(aspect, rows) {
+  const head = `<thead><tr><th scope="col" class="c-rank">#</th><th scope="col">Hotel</th><th scope="col" class="c-aspect">${esc(cap(aspect))} /10</th><th scope="col" class="c-num">Mentions</th><th scope="col" class="c-num c-overall">Overall</th></tr></thead>`;
+  const body = rows.map(r => {
+    if (!r) return `<tr aria-hidden="true"><td class="c-rank"><span class="skel" style="width:16px;margin:auto"></span></td><td><span class="skel" style="width:60%;height:14px"></span><span class="skel" style="width:30%;margin-top:8px"></span></td><td class="c-aspect"><span class="skel" style="width:36px;height:18px;margin-left:auto"></span></td><td class="c-num"><span class="skel" style="width:24px;margin-left:auto"></span></td><td class="c-num c-overall"><span class="skel" style="width:24px;margin-left:auto"></span></td></tr>`;
+    const where = r.distKm == null
+      ? `<span class="hotel-sub no-loc">No map location</span>`
+      : `<span class="hotel-sub">${fmt1(r.distKm)} km<span class="dist-long"> from your pin</span></span>`;
+    const thin = r.mentions < 3 ? `<span class="thin">${r.mentions === 1 ? "1 review" : r.mentions + " reviews"}</span>` : "";
+    return `<tr data-id="${r.hotel.id}" class="${r.hotel.id === results.activeId ? "is-active" : ""}">
+      <td class="c-rank"><span class="rank-plate">${r.rank}</span></td>
+      <td><button type="button" class="hotel-link" data-open="${r.hotel.id}">${esc(r.hotel.name)}</button>${where}</td>
+      <td class="c-aspect"><span class="score${r.mentions < 3 ? " is-thin" : ""}">${fmt1(r.score)}</span>${thin}</td>
+      <td class="c-num">${r.mentions}</td>
+      <td class="c-num c-overall">${fmt1(r.hotel.overall)}</td>
+    </tr>`;
+  }).join("");
+  return `<table class="board"><caption class="sr-only">Hotels ranked by ${esc(aspect)} score</caption>${head}<tbody>${body}</tbody></table>`;
+}
+
+function pagerHtml(page, pages, start, count, total) {
+  let nums = "";
+  for (let p = 1; p <= pages; p++) nums += `<button type="button" class="page-btn" data-page="${p}" ${p === page ? 'aria-current="page"' : ""} aria-label="Page ${p}">${p}</button>`;
+  return `<span class="pager-info">${start + 1} to ${start + count} of ${total}</span>
+    <div class="pager-pages">
+      <button type="button" class="page-btn" data-page="${page - 1}" ${page === 1 ? "disabled" : ""} aria-label="Previous page">${icon("left")}</button>
+      ${nums}
+      <button type="button" class="page-btn" data-page="${page + 1}" ${page === pages ? "disabled" : ""} aria-label="Next page">${icon("right")}</button>
+    </div>`;
+}
+
+function emptyHtml(q, city) {
+  const known = ASPECTS.some(a => a.name === q.aspect);
+  if (!known) {
+    const close = ASPECTS.map(a => ({ a, d: editDistance(q.aspect, a.name) })).sort((x, y) => x.d - y.d).slice(0, 3).map(x => x.a.name);
+    return `<div class="state"><h2>No reviews mention "${esc(q.aspect)}"</h2><p>The extractor has not found this aspect in any review. Try a close match:</p><div class="actions">${close.map(n => `<button type="button" class="chip" data-reaspect="${esc(n)}">${esc(cap(n))}</button>`).join("")}</div></div>`;
+  }
+  const cityTop = ASPECTS.slice(0, 6).map(a => a.name).filter(n => n !== q.aspect).slice(0, 5);
+  return `<div class="state"><h2>No hotels in ${esc(city.name)} mention ${esc(q.aspect)}</h2>
+    <p>Reviews of ${esc(city.name)} hotels do not talk about ${esc(q.aspect)}. Rank by something reviewers there mention often.</p>
+    <h3>Often mentioned in ${esc(city.name)}</h3>
+    <div class="actions">${cityTop.map(n => `<button type="button" class="chip" data-reaspect="${esc(n)}">${esc(cap(n))}</button>`).join("")}</div></div>`;
+}
+
+function drawMarkers(pageRows) {
+  initResultsMap();
+  resultsLayer.clearLayers();
+  markersById = {};
+  const q = results.query;
+  L.marker([q.lat, q.lng], { icon: pinIcon, interactive: false, keyboard: false, zIndexOffset: -1000 }).addTo(resultsLayer);
+  const points = [];
+  for (const r of pageRows) {
+    if (r.hotel.lat == null) continue;
+    const m = L.marker([r.hotel.lat, r.hotel.lng], {
+      icon: L.divIcon({ className: "rank-marker" + (r.hotel.id === results.activeId ? " is-active" : ""), iconSize: [34, 34], iconAnchor: [17, 17], html: `<span>${r.rank}</span>` }),
+      title: `${r.rank}. ${r.hotel.name}`, riseOnHover: true,
+    }).addTo(resultsLayer);
+    m.on("click", () => openDetail(r.hotel.id));
+    m.on("mouseover", () => setActive(r.hotel.id, false));
+    markersById[r.hotel.id] = m;
+    points.push([r.hotel.lat, r.hotel.lng]);
+  }
+  resultsMap.invalidateSize();
+  const pin = L.latLng(q.lat, q.lng);
+  const bounds = points.length ? L.latLngBounds(points).extend(pin) : pin.toBounds(4000);
+  resultsMap.fitBounds(bounds, { padding: [28, 28] });
+}
+
+function setActive(id, scroll) {
+  results.activeId = id;
+  document.querySelectorAll(".board tbody tr[data-id]").forEach(tr => tr.classList.toggle("is-active", tr.dataset.id === id));
+  for (const [hid, m] of Object.entries(markersById)) {
+    const el = m.getElement();
+    if (el) el.classList.toggle("is-active", hid === id);
+  }
+  if (scroll) document.querySelector(`.board tr[data-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
+/* ---------- Hotel dialog ---------- */
+
+const dialog = $("#hotel-dialog");
+let returnFocus = null;
+
+async function openDetail(id) {
+  setActive(id, true);
+  const q = results.query;
+  const row = results.data.rows.find(r => r.hotel.id === id);
+  const d = await api.hotelDetail(id, q.aspect);
+  const city = CITIES.find(c => c.id === q.cityId);
+  returnFocus = document.activeElement;
+  dialog.innerHTML = detailHtml(d, row, q.aspect, results.data.cityAverage, city);
+  dialog.showModal();
+  dialog.querySelector(".close-btn").focus();
+}
+
+function detailHtml(d, row, aspect, cityAvg, city) {
+  const h = d.hotel;
+  const diff = Math.round((row.score - cityAvg) * 10) / 10;
+  const diffText = diff === 0 ? "the same as the city average"
+    : `<b class="${diff > 0 ? "up" : "down"}">${fmt1(Math.abs(diff))} ${diff > 0 ? "above" : "below"}</b> the ${esc(city.name)} average`;
+  const pct = n => (row.mentions ? (n / row.mentions) * 100 : 0).toFixed(1);
+  const where = row.distKm == null ? "no map location" : `${fmt1(row.distKm)} km from your pin`;
+  const thin = row.mentions < 3
+    ? `<p class="thin-note">Only ${row.mentions === 1 ? "one review mentions" : row.mentions + " reviews mention"} ${esc(aspect)} here, so this score is weak evidence.</p>` : "";
+  const miniRows = list => list.length
+    ? list.map(a => `<tr><td>${esc(cap(a.name))}</td><td class="n sc">${fmt1(a.score)}</td><td class="n">${a.mentions}</td></tr>`).join("")
+    : `<tr><td colspan="3" class="none">Not enough reviews yet.</td></tr>`;
+  const reviewHtml = r => {
+    const text = esc(r.text).replace("{a}", `<mark>${esc(aspect)}</mark>`).replace(/\*([^*]+)\*/g, '<span class="op">$1</span>');
+    const label = { pos: "Positive", neu: "Neutral", neg: "Negative" }[r.kind];
+    return `<li class="review"><p>${cap(text)}</p><div class="review-meta"><span class="sent ${r.kind}">${label}</span><span>Guest from ${esc(r.from)}</span><span>${esc(r.stay)}</span><span>${esc(r.date)}</span></div></li>`;
+  };
+  return `
+  <div class="dlg-head">
+    <div>
+      <h2 id="dlg-title">${esc(h.name)}</h2>
+      <p class="sub">${esc(city.name)}, ${where}. Ranked ${row.rank} for ${esc(aspect)}.</p>
+    </div>
+    <div class="guest"><b>${fmt1(h.overall)}</b><span>overall guest rating</span></div>
+    <button type="button" class="close-btn" aria-label="Close">${icon("x")}</button>
+  </div>
+  <div class="dlg-body">
+    <section class="dlg-section" aria-labelledby="s-aspect">
+      <h3 id="s-aspect">How reviewers rate the <span class="asp-tag">${esc(aspect)}</span></h3>
+      <div class="aspect-grid">
+        <div>
+          <div class="compare-row is-hotel"><span class="label">This hotel</span><div class="track"><div class="fill" style="width:${row.score * 10}%"></div></div><span class="val">${fmt1(row.score)}</span></div>
+          <div class="compare-row"><span class="label">${esc(city.name)} average</span><div class="track"><div class="fill is-city" style="width:${cityAvg * 10}%"></div></div><span class="val">${fmt1(cityAvg)}</span></div>
+          <p class="diff">${fmt1(row.score)} out of 10, ${diffText}.</p>
+        </div>
+        <div>
+          <div class="split-head"><b>${row.mentions} ${row.mentions === 1 ? "mention" : "mentions"}</b><span>by sentiment</span></div>
+          <div class="split" role="img" aria-label="${row.pos} positive, ${row.neu} neutral, ${row.neg} negative">
+            ${row.pos ? `<i class="s-pos" style="width:${pct(row.pos)}%"></i>` : ""}${row.neu ? `<i class="s-neu" style="width:${pct(row.neu)}%"></i>` : ""}${row.neg ? `<i class="s-neg" style="width:${pct(row.neg)}%"></i>` : ""}
+          </div>
+          <ul class="legend">
+            <li><span class="sw" style="background:var(--pos)"></span>${row.pos} positive</li>
+            <li><span class="sw" style="background:var(--neu)"></span>${row.neu} neutral</li>
+            <li><span class="sw" style="background:var(--neg)"></span>${row.neg} negative</li>
+          </ul>
+        </div>
+      </div>
+      ${thin}
+    </section>
+    <section class="dlg-section" aria-labelledby="s-aspects">
+      <h3 id="s-aspects">This hotel's strongest and weakest aspects</h3>
+      <div class="aspect-cols">
+        <table class="mini"><caption>Strongest</caption><thead><tr><th scope="col">Aspect</th><th scope="col" class="n">/10</th><th scope="col" class="n">Mentions</th></tr></thead><tbody>${miniRows(d.top)}</tbody></table>
+        <table class="mini"><caption>Weakest</caption><thead><tr><th scope="col">Aspect</th><th scope="col" class="n">/10</th><th scope="col" class="n">Mentions</th></tr></thead><tbody>${miniRows(d.bottom)}</tbody></table>
+      </div>
+      <p class="mini-note">Only aspects with 2 or more mentions.</p>
+    </section>
+    <section class="dlg-section" aria-labelledby="s-reviews">
+      <h3 id="s-reviews">Best reviews about the <span class="asp-tag">${esc(aspect)}</span></h3>
+      <ul class="reviews">${d.reviews.map(reviewHtml).join("")}</ul>
+      <p class="review-legend">Highlighted: the aspect, and in bold the opinion word the extractor paired with it.</p>
+    </section>
+  </div>
+  <p class="filler">Filler data. Names, scores and reviews are generated for this reference UI.</p>`;
+}
+
+dialog.addEventListener("click", e => {
+  if (e.target === dialog || e.target.closest(".close-btn")) dialog.close();
+});
+dialog.addEventListener("close", () => { if (returnFocus && document.contains(returnFocus)) returnFocus.focus(); });
+
+function initResultsView() {
+  $("#results-body").addEventListener("click", e => {
+    const re = e.target.closest("[data-reaspect]");
+    if (re) { location.hash = "#/results?" + new URLSearchParams({ ...hashParams(), aspect: re.dataset.reaspect }); return; }
+    if (e.target.closest('[data-act="retry"]')) { results.ref = "data"; loadResults({ ...results.query }); return; }
+    const tr = e.target.closest("tr[data-id]");
+    if (tr) openDetail(tr.dataset.id);
+  });
+  $("#results-body").addEventListener("mouseover", e => {
+    const tr = e.target.closest("tr[data-id]");
+    if (tr && tr.dataset.id !== results.activeId) setActive(tr.dataset.id, false);
+  });
+  $("#pager").addEventListener("click", e => {
+    const b = e.target.closest("[data-page]");
+    if (!b || b.disabled) return;
+    results.page = Number(b.dataset.page);
+    results.activeId = null;
+    renderResults();
+    $(".results-list").scrollTop = 0;
+    $("#results-h").focus({ preventScroll: true });
+  });
+  document.querySelectorAll(".ref-states button").forEach(b => b.addEventListener("click", () => {
+    results.ref = b.dataset.ref;
+    renderResults();
+  }));
+  document.querySelectorAll(".view-toggle button").forEach(b => b.addEventListener("click", () => {
+    const pane = b.dataset.pane;
+    $("#view-results").dataset.pane = pane;
+    document.querySelectorAll(".view-toggle button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    if (pane === "map") { resultsMap.invalidateSize(); drawMarkers(currentState() === "data" ? pageRowsNow() : []); }
+  }));
+  $("#results-h").tabIndex = -1;
+  $("#ref-states").hidden = !new URLSearchParams(location.search).has("states");
+}
+function pageRowsNow() {
+  const start = (results.page - 1) * PAGE_SIZE;
+  return results.data.rows.slice(start, start + PAGE_SIZE);
+}
+
+/* ---------- Router ---------- */
+
+function hashParams() {
+  return Object.fromEntries(new URLSearchParams((location.hash.split("?")[1]) || ""));
+}
+function route() {
+  if (dialog.open) dialog.close();
+  if (location.hash.startsWith("#/results")) {
+    const p = hashParams();
+    const query = { aspect: (p.aspect || "").toLowerCase(), cityId: p.city, lat: Number(p.lat), lng: Number(p.lng) };
+    if (!query.aspect || !CITIES.some(c => c.id === query.cityId) || !isFinite(query.lat) || !isFinite(query.lng)) {
+      location.hash = "#/";
+      return;
+    }
+    Object.assign(state, { aspect: query.aspect, cityId: query.cityId, lat: query.lat, lng: query.lng });
+    $("#view-search").hidden = true;
+    $("#view-results").hidden = false;
+    document.title = `${cap(query.aspect)} in ${CITIES.find(c => c.id === query.cityId).name}: Hotel aspects`;
+    results.ref = "data";
+    loadResults(query);
+  } else {
+    $("#view-results").hidden = true;
+    $("#view-search").hidden = false;
+    document.title = "Hotel aspects: reference UI";
+    // Coming back from results keeps the last search filled in.
+    if (state.aspect) {
+      aspectInput.value = state.aspect;
+      syncChips();
+      $("#step-aspect").innerHTML = `Ranking by <b>${esc(state.aspect)}</b>.`;
+      showLocationStep();
+      if (state.lat != null) { placePin(state.lat, state.lng, false); searchMap.setView([state.lat, state.lng], 12); }
+      updateSearchButton();
+    }
+  }
+}
+
+initSearchView();
+initResultsView();
+window.addEventListener("hashchange", route);
+route();
+</script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+openapi: 3.0.3
+info:
+  title: Hotel aspects API
+  version: 0.1.0
+  description: |
+    Read-only API over the tables the pipeline writes (see docs/architecture.md).
+    Terms such as review, mention, aspect score and city average are defined in docs/domain-model.md.
+
+    Scores are plain averages of review sentiment for one aspect, roughly -1 to +1.
+    A mention is one review's opinions about one aspect, taken together.
+servers:
+  - url: http://localhost:8080
+    description: Spring Boot, direct
+  - url: http://localhost
+    description: Through the web container's nginx proxy
+tags:
+  - name: search
+    description: What the search view needs
+  - name: results
+    description: The ranked list and the hotel dialog
+paths:
+  /api/cities:
+    get:
+      tags: [search]
+      operationId: listCities
+      summary: Every city, with its centre
+      description: |
+        The UI resolves a dropped pin to the nearest city within 30 km using these centres.
+        A city's centre is the average position of its hotels that have coordinates.
+      responses:
+        "200":
+          description: All cities, ordered by name.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/City"
+              example:
+                - { id: 1, name: "Amsterdam, Netherlands", lat: 52.3676, lng: 4.9041, hotelCount: 105 }
+                - { id: 4, name: "London, United Kingdom", lat: 51.5072, lng: -0.1276, hotelCount: 395 }
+
+  /api/aspects:
+    get:
+      tags: [search]
+      operationId: listAspects
+      summary: Aspects reviewers mention, most mentioned first
+      description: |
+        Without `cityId`: every aspect, with mentions across all cities. The search view loads this once
+        for autocomplete and for spotting an unknown aspect before searching.
+        With `cityId`: only aspects mentioned in that city, with that city's mention counts. The results view
+        uses it for "often mentioned in this city" when a search comes back empty.
+      parameters:
+        - name: cityId
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+      responses:
+        "200":
+          description: Aspects, ordered by mentions, highest first.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AspectCount"
+              example:
+                - { aspect: "room", mentions: 8321 }
+                - { aspect: "staff", mentions: 6754 }
+                - { aspect: "location", mentions: 5037 }
+        "404":
+          $ref: "#/components/responses/UnknownCity"
+
+  /api/recommendations:
+    get:
+      tags: [results]
+      operationId: listRecommendations
+      summary: Hotels in a city ranked by one aspect, 10 per page
+      description: |
+        Every hotel in the city with at least one mention of the aspect, ranked by aspect score.
+        Page `p` holds ranks `(p - 1) * 10 + 1` to `p * 10`. A page past the last one returns an empty `rows`;
+        `total` says how many hotels are ranked.
+        A known aspect that no hotel in the city mentions returns 200 with `total: 0` and `cityAverage: null`.
+        The UI computes each hotel's distance from the pin itself, so the pin isn't sent.
+      parameters:
+        - name: cityId
+          in: query
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: aspect
+          in: query
+          required: true
+          description: Aspect name, as returned by /api/aspects.
+          schema: { type: string, minLength: 1 }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+      responses:
+        "200":
+          description: One page of the ranking.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationPage"
+              example:
+                page: 1
+                pageSize: 10
+                total: 280
+                cityAverage: 0.167
+                rows:
+                  - rank: 1
+                    score: 0.504
+                    mentions: 5
+                    hotel: { id: 812, name: "Arbor Hyde Park", address: "8 10 Talbot Square Westminster Borough London W2 1TS United Kingdom", lat: 51.5150, lng: -0.1720 }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: The city or the aspect doesn't exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unknownCity:
+                  value: { code: "unknown_city", message: "No city with id 99." }
+                unknownAspect:
+                  value: { code: "unknown_aspect", message: "No review mentions the aspect \"vibes\"." }
+
+  /api/hotels/{id}:
+    get:
+      tags: [results]
+      operationId: getHotelDetail
+      summary: Everything the hotel dialog shows
+      description: |
+        `aspect` is the hotel's score and mentions for the searched aspect, with the same `cityAverage`
+        the results list uses. It's null if the hotel has no mention of that aspect, and `reviews` is then empty.
+        `strongest` and `weakest` are taken from the hotel's aspects with at least 2 mentions, up to 3 each,
+        and no aspect appears in both.
+        `reviews` are the hotel's 3 reviews with the highest positive opinion score for the aspect.
+        The UI highlights the aspect inside each review's text itself.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer, format: int64 }
+        - name: aspect
+          in: query
+          required: true
+          schema: { type: string, minLength: 1 }
+      responses:
+        "200":
+          description: The hotel dialog's data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HotelDetail"
+              example:
+                hotel: { id: 812, name: "Arbor Hyde Park", address: "8 10 Talbot Square Westminster Borough London W2 1TS United Kingdom", city: "London, United Kingdom", lat: 51.5150, lng: -0.1720 }
+                aspect: { name: "room", score: 0.504, mentions: 5, cityAverage: 0.167 }
+                strongest:
+                  - { aspect: "staff", score: 0.71, mentions: 6 }
+                  - { aspect: "location", score: 0.58, mentions: 4 }
+                weakest:
+                  - { aspect: "breakfast", score: -0.12, mentions: 3 }
+                reviews:
+                  - { id: 40211, text: "Very comfortable beds and a spotless room.", score: 1.02 }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          description: The hotel or the aspect doesn't exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                unknownHotel:
+                  value: { code: "unknown_hotel", message: "No hotel with id 99999." }
+                unknownAspect:
+                  value: { code: "unknown_aspect", message: "No review mentions the aspect \"vibes\"." }
+
+components:
+  responses:
+    BadRequest:
+      description: A parameter is missing or invalid.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { code: "bad_request", message: "page must be 1 or more." }
+    UnknownCity:
+      description: No city with that id.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example: { code: "unknown_city", message: "No city with id 99." }
+
+  schemas:
+    City:
+      type: object
+      required: [id, name, lat, lng, hotelCount]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string, example: "London, United Kingdom" }
+        lat:
+          type: number
+          format: double
+          nullable: true
+          description: Null only if none of the city's hotels has coordinates.
+        lng: { type: number, format: double, nullable: true }
+        hotelCount: { type: integer, minimum: 0 }
+
+    AspectCount:
+      type: object
+      required: [aspect, mentions]
+      properties:
+        aspect: { type: string, example: "room" }
+        mentions: { type: integer, minimum: 1 }
+
+    HotelSummary:
+      type: object
+      required: [id, name, address, lat, lng]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        address: { type: string }
+        lat:
+          type: number
+          format: double
+          nullable: true
+          description: Null when the hotel has no coordinates. It's still listed, without a map pin.
+        lng: { type: number, format: double, nullable: true }
+
+    RecommendationRow:
+      type: object
+      required: [rank, score, mentions, hotel]
+      properties:
+        rank: { type: integer, minimum: 1 }
+        score: { type: number, format: double, description: "Hotel aspect score (plain average)." }
+        mentions: { type: integer, minimum: 1 }
+        hotel: { $ref: "#/components/schemas/HotelSummary" }
+
+    RecommendationPage:
+      type: object
+      required: [page, pageSize, total, cityAverage, rows]
+      properties:
+        page: { type: integer, minimum: 1 }
+        pageSize: { type: integer, enum: [10] }
+        total: { type: integer, minimum: 0, description: "Number of ranked hotels in the city for this aspect." }
+        cityAverage:
+          type: number
+          format: double
+          nullable: true
+          description: Average of the ranked hotels' scores. Null when total is 0.
+        rows:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/RecommendationRow" }
+
+    HotelDetail:
+      type: object
+      required: [hotel, aspect, strongest, weakest, reviews]
+      properties:
+        hotel:
+          allOf:
+            - $ref: "#/components/schemas/HotelSummary"
+            - type: object
+              required: [city]
+              properties:
+                city: { type: string }
+        aspect:
+          type: object
+          nullable: true
+          required: [name, score, mentions, cityAverage]
+          properties:
+            name: { type: string }
+            score: { type: number, format: double }
+            mentions: { type: integer, minimum: 1 }
+            cityAverage: { type: number, format: double }
+        strongest:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/AspectScore" }
+        weakest:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/AspectScore" }
+        reviews:
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/BestReview" }
+
+    AspectScore:
+      type: object
+      required: [aspect, score, mentions]
+      properties:
+        aspect: { type: string }
+        score: { type: number, format: double }
+        mentions: { type: integer, minimum: 2 }
+
+    BestReview:
+      type: object
+      required: [id, text, score]
+      properties:
+        id: { type: integer, format: int64 }
+        text: { type: string, description: "The review's cleaned, punctuated text." }
+        score: { type: number, format: double, description: "Sum of the review's positive opinion scores for the aspect." }
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [bad_request, unknown_city, unknown_aspect, unknown_hotel]
+        message: { type: string }

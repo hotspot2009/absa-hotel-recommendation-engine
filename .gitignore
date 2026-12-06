@@ -1,0 +1,7 @@
+# Model files are downloaded or converted locally; only their checksums are tracked.
+/models/**
+!/models/
+!/models/SHA256SUMS
+!/models/README.md
+
+/.impeccable/
