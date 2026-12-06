@@ -5,3 +5,7 @@
 !/models/README.md
 
 /.impeccable/
+# Review data is copied in locally (see data/README.md); never committed.
+/data/**
+!/data/
+!/data/README.md

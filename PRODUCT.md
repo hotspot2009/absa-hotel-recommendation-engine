@@ -35,9 +35,9 @@ Rebuild of a 2019 university prototype (hotspot2009/3162). Data is the 3162 samp
 
 - Search: free-text aspect with examples to pick from; location by a pin on the map, resolved to a city; results cover the whole city (no radius, by decision 2026-12-07).
 - Results: map with markers for the current page of hotels, paginated hotel list.
-- Hotel detail: searched-aspect score vs city average, mention count, positive/negative split, top 3 and bottom 3 aspects, best reviews for the aspect with the aspect highlighted.
+- Hotel detail: searched-aspect score vs city average, mention count, top 3 and bottom 3 aspects (at least 2 mentions each), best reviews for the aspect with the aspect highlighted. The positive/negative split and reviewer details are deferred (`docs/furtherimprovements.md`, items 1 and 2).
 - Desktop and phone.
-- Undecided: the ranking formula (see `docs/ranking.md`). The reference UI shows a score without committing to how it is computed.
+- Ranking: hotels are ranked by the plain average of their review sentiment for the aspect (decided 2026-12-07, `docs/ranking.md`). The reference UI's score out of 10 is a placeholder.
 
 ## Evidence on Hand
 
