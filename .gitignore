@@ -9,3 +9,7 @@
 /data/**
 !/data/
 !/data/README.md
+
+# Build output
+/api/target/
+__pycache__/

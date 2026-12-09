@@ -1,0 +1,76 @@
+# Own project name: an earlier attempt left containers and a pgdata volume under the folder-name project.
+name: absa-hotel-engine
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: absa
+      POSTGRES_USER: absa
+      # Local-only default. The port is not published, so only services on this compose network can reach it.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-absa}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U absa -d absa"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: flyway/flyway:13.13.0-alpine
+    command: migrate
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/absa
+      FLYWAY_USER: absa
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:-absa}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql
+    volumes:
+      - ./db/migrations:/flyway/sql:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Run on demand: docker compose run --rm pipeline ingest data/raw/Hotel_Reviews_Sample.csv
+  pipeline:
+    build:
+      context: .
+      dockerfile: pipeline/Dockerfile
+      target: app
+      args:
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
+    profiles: [pipeline]
+    environment:
+      PGHOST: db
+      PGUSER: absa
+      PGPASSWORD: ${POSTGRES_PASSWORD:-absa}
+      PGDATABASE: absa
+    volumes:
+      - ./data:/app/data:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  api:
+    build: ./api
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/absa
+      DATABASE_USER: absa
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-absa}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build: ./web
+    environment:
+      API_UPSTREAM: http://api:8080
+    ports:
+      - "127.0.0.1:${WEB_PORT:-80}:80"
+    depends_on:
+      - api
+
+volumes:
+  db-data:

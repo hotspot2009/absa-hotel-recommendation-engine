@@ -1,0 +1,8 @@
+.git
+data
+.impeccable
+**/__pycache__
+**/.pytest_cache
+api/target
+web/node_modules
+web/dist

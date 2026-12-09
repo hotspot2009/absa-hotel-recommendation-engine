@@ -1,0 +1,4 @@
+numpy==2.5.5
+stanza==1.15.1
+nltk==3.10.4
+psycopg[binary]==3.3.9
