@@ -4,7 +4,7 @@ Aspect-based hotel search. Pick a city and an aspect you care about (room, staff
 
 A Python pipeline turns raw reviews into rankings in PostgreSQL. A Spring Boot API and a Vue app with a Leaflet map read them. Everything runs in Docker.
 
-This is a rebuild of a 2019 prototype, [hotspot2009/3162](https://github.com/hotspot2009/3162), which these docs call the base project.
+This is a rebuild of a 2019 prototype which I mentioned it as base project. The base project was my final year university project.
 
 ## Who it's for
 
