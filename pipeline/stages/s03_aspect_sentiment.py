@@ -1,5 +1,5 @@
 """s03 aspect sentiment: extract (opinion, aspect) pairs, score each opinion with VADER, and insert an
-aspect the first time the extractor finds it (3162 notebook 03; domain rules 7 and 8)."""
+aspect the first time the extractor finds it (base project notebook 03; domain rules 7 and 8)."""
 import ctypes
 import gc
 from decimal import Decimal

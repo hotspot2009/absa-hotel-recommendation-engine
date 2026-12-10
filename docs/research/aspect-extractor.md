@@ -5,9 +5,9 @@ status: complete
 tags: [absa, aspect-extraction, corenlp, java, python-port]
 ---
 
-# The Java aspect extractor, and how to port it to Python
+# The Java aspect extractor, and its Python port
 
-`StanfordAspectExtraction.jar` turned each review into `(opinion, aspect)` pairs between 3162's notebooks 02 and 03. This doc covers what it does, rule by rule, and how to rebuild it in Python for stage s03 of the new pipeline ([architecture.md](architecture.md)).
+`StanfordAspectExtraction.jar` turned each review into `(opinion, aspect)` pairs between the base project's notebooks 02 and 03. This doc covers what it does, rule by rule, and how the Python port in `pipeline/extract/` rebuilds it for stage s03 of the new pipeline ([architecture.md](../architecture.md)).
 
 ## What's in the folder
 
@@ -41,7 +41,7 @@ CoreNlpADRPATCRIO.main(inPath, outPath)
   write one output line per input line:  [("opinion","aspect"), ("opinion","aspect")]
 ```
 
-Output from 3162's run:
+Output from the base project's run:
 
 ```
 input:   Very comfortable beds: smart bathroom, good, shower Lovely facilities, garden, ...
@@ -59,7 +59,7 @@ output:  [("very comfortable","bed"), ("smart","bathroom"), ("good","bathroom"),
 | R3 copula | `M -nsubj-> A` and `M -cop-> *` (word is M) | `(M, A)` for each subject | "the staff were friendly" -> `("friendly","staff")` **inferred** |
 | R4 passive + adverb | `word -nsubjpass-> A` and `word -advmod-> M` | `(M + " " + word, A)` | "the room was cleaned badly" -> `("badly cleaned","room")` **inferred** |
 
-Only R1's examples come from the real output; the others are worked from the pattern. Every rule is checked on every word, so one word can produce pairs from several rules, and nothing removes duplicates. That's why 3162's output has `("great","location"), ("great","location")`.
+Only R1's examples come from the real output; the others are worked from the pattern. Every rule is checked on every word, so one word can produce pairs from several rules, and nothing removes duplicates. That's why the base project's output has `("great","location"), ("great","location")`.
 
 ## How the strings are built
 
@@ -68,7 +68,7 @@ Only R1's examples come from the real output; the others are worked from the pat
 3. **Adverb prefix** (R1 to R3 only). Each `advmod` child of the opinion is put in front, followed by a space: `very comfortable`. With two adverbs, the order follows Java set iteration, not sentence order. R4 builds its opinion as `adverb + " " + verb` and adds no prefix.
 4. **Negation.** `"not "` is put in front of everything else if any of these holds:
    - the opinion, or the head word, has a `neg` child. Which node counts as the head depends on the rule: the noun in R1, the verb in R2 and R4. R3 checks only the opinion.
-   - the aspect has a `det` child that's exactly `"no"`. The check is case-sensitive, so a capitalised "No" fails it. 3162's `("not real","complaint")` from "No real complaints" still got its "not". **Inferred:** CoreNLP's UD v1 parser labelled that "No" as `neg`, so the first test caught it.
+   - the aspect has a `det` child that's exactly `"no"`. The check is case-sensitive, so a capitalised "No" fails it. The base project's `("not real","complaint")` from "No real complaints" still got its "not". **Inferred:** CoreNLP's UD v1 parser labelled that "No" as `neg`, so the first test caught it.
    - the opinion has **exactly two** `aux` children **and** a `cop` child. "could have been better" matches this and becomes `"not better"`, which the author meant as "this was hypothetical, so not actually good". "would be better", with one aux, doesn't match.
 
 ## Where the author's pseudocode is wrong
@@ -91,7 +91,7 @@ Only R1's examples come from the real output; the others are worked from the pat
 | 7 | The quotes are part of the data, and nothing is escaped, so the output can't be parsed safely. | No. Return tuples. |
 | 8 | The input reader is never closed. If any line throws, all output is lost, because nothing is written until the end. | No. Write per review. |
 
-## Porting it to Python
+## The Python port
 
 The rules are about 6,000 bytes of bytecode, but they come down to four patterns and three negation tests. In Python that's one module of plain functions over a dependency graph.
 
@@ -115,41 +115,43 @@ There are two gaps.
 - if `x -rel-> y` and `y -conj-> z`, add `x -rel-> z` (shared head), for the relations the rules use;
 - if `x -conj-> y` and `x -nsubj-> s`, and `y` has no subject, add `y -nsubj-> s` (shared subject).
 
-Enhanced++ does more than this, for example relative clauses and the `xsubj` links. The rules ignored the `xsubj` ones (quirk 5), so they don't matter. The parity test will show whether anything else does.
+- if `noun -acl:relcl-> clause` and the clause's subject or object is a relative pronoun (`which`, `that`, `who`, `whom`), replace that pronoun with the noun (relative clauses). The first parity run showed the port pairing opinions with "which" and "who" where the jar had the noun, so this copy was added.
+
+Enhanced++ does more, such as the `xsubj` links. The rules ignored those (quirk 5), so they don't matter.
 
 ### Code shape
 
 ```
 pipeline/extract/
-  graph.py       DepGraph(words) from a Stanza sentence; children(node, rel), has_child(node, rel)
-                 add_conj_copies(graph)        the enhanced++ gap, from point 2 above
+  graph.py       Word, DepGraph from a Stanza sentence; children(node, rel), child_rels(node)
+                 add_conj_copies()      the enhanced++ links from point 2 above, all three kinds
   rules.py       rule_amod, rule_nsubj_comp, rule_copula, rule_passive_advmod  -> [(opinion, aspect)]
-                 aspect_text(node), opinion_text(node), is_negated(m, head, aspect)
-  extractor.py   AspectExtractor: loads Stanza once; extract(text) -> list[(opinion, aspect)]
-  tests/
-    test_rules.py     one hand-built graph per rule and per negation test, no parser needed
-    test_parity.py    the jar-vs-port comparison below
+                 aspect_text, opinion_text, is_negated, extract_from_graph
+  extractor.py   AspectExtractor: loads Stanza once; extract(text), extract_many(texts)
+  parity.py      the jar-vs-port report below
+pipeline/tests/
+  test_rules.py  one hand-built graph per rule and per negation test, no parser needed
 ```
 
 ```
 extract(text: str) -> list[tuple[str, str]]          # (opinion, aspect), same order as the jar
 ```
 
-### How we prove it matches: a parity test
+### How we prove it matches: a parity report
 
-3162 left a ready-made answer key: `raw_review_input_file.txt` (43,539 punctuated reviews) and `java_output.txt` (the jar's output for each line). The test runs the port on every line and compares:
+The base project left a ready-made answer key: `raw_review_input_file.txt` (43,539 punctuated reviews) and `java_output.txt` (the jar's output for each line). Local copies are in `data/base-project/` ([data/README.md](../../data/README.md)). The report (`pipeline/extract/parity.py`) runs the port on every line, or on a random sample with `--limit`, and compares:
 
 - the share of lines where the pair lists match exactly;
 - precision and recall of pairs across all lines, ignoring order;
 - the 50 worst lines, written to a report, so the cause is visible: a rename, a missing enhanced++ copy, or the parser itself.
 
-The two parsers are different models, so a 100% match isn't possible; Stanza will sometimes attach a word differently from CoreNLP 3.9. The target is set after the first run. Every gap in the report should trace to a parser difference, not to a rule bug.
+The two parsers are different models, so a 100% match isn't possible; Stanza will sometimes attach a word differently from CoreNLP 3.9. Every gap in the report should trace to a parser difference, not to a rule bug. The first run, on a 1,000-line sample, is in [extractor-parity.md](../reports/extractor-parity.md). No pass mark is set yet; that's open decision 2 in [architecture.md](../architecture.md).
 
 The jar can also run again, locally, to make answers for new sentences such as the rule examples above. Java 21 is installed, but the jar was built on Java 8, and I haven't tried running it.
 
-## Stanza models (downloaded 2026-12-07)
+## Stanza models
 
-The models are in `models/stanza/`: 326 MB for tokenize, mwt, pos, lemma and depparse, plus the pretrained embeddings and character models they depend on. Stanza 1.15.1 fetched its model list from `raw.githubusercontent.com/stanfordnlp/stanza-resources` and the models from `huggingface.co/stanfordnlp/stanza-en`. It checks each file against an MD5 in that list.
+The models are in `models/stanza/` ([models/README.md](../../models/README.md)); how they were fetched is in [model-setup.md](../reports/model-setup.md). The parser's batch settings, which keep its memory in bounds, are in [performance.md](../reports/performance.md).
 
 The `.pt` files are PyTorch pickles. All 27 `torch.load` calls in Stanza's package pass `weights_only=True`, which refuses anything but tensors and plain data. So loading them can't run code. The file hashes are in `models/SHA256SUMS`. The files themselves are git-ignored.
 

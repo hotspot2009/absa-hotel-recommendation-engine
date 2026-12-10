@@ -1,7 +1,7 @@
 ---
 created: 2026-12-07
 type: reference
-status: draft
+status: complete
 tags: [absa, domain-model, glossary]
 ---
 
@@ -48,7 +48,7 @@ These are calculated from the entities above. Some are stored for speed, but eac
 | **Best reviews** | A hotel's 3 reviews with the highest positive opinion score for an aspect. | a query, not stored |
 | **Strongest / weakest aspects** | A hotel's 3 highest and 3 lowest aspect scores, among aspects with at least 2 mentions. No aspect appears in both lists. | a query, not stored |
 
-Counting one mention per review follows 3162: its stored data held one score per review per aspect.
+Counting one mention per review follows the base project: its stored data held one score per review per aspect.
 
 ## Rules that always hold
 

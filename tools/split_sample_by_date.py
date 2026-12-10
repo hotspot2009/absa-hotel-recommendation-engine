@@ -1,4 +1,4 @@
-"""Split the 3162 sample into two batches by review date, for the incremental test and the live-update demo
+"""Split the base project's sample into two batches by review date, for the incremental test and the live-update demo
 (build-plan A9 and Z2): 29 Jul to 1 Aug 2017, and 2 to 3 Aug 2017.
 
     python tools/split_sample_by_date.py data/raw/Hotel_Reviews_Sample.csv data/incoming

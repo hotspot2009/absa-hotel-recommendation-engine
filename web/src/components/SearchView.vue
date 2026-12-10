@@ -23,7 +23,7 @@ let map = null, pinMarker = null;
 
 const known = (name) => store.aspects.find((a) => a.aspect === name);
 // The extractor keeps the jar's habit of taking a pronoun subject as an aspect ("it", "we"). Those stay
-// searchable, but they make poor examples, so the chips skip them (the data fix is in furtherimprovements.md).
+// searchable, but they make poor examples, so the chips skip them (the data fix is in backlog.md).
 const PRONOUNS = new Set(["i", "we", "you", "he", "she", "it", "they", "this", "that", "which", "who", "everything", "everyone"]);
 const popular = computed(() => store.aspects.filter((a) => !PRONOUNS.has(a.aspect)).slice(0, 8));
 const suggestions = computed(() => {

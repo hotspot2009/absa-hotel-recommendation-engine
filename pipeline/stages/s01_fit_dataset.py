@@ -1,5 +1,5 @@
 """s01 fit dataset: register the batch, split each row into a praise and a complaint review,
-and add new cities and hotels (3162 notebook 01; architecture.md, "How a batch flows through")."""
+and add new cities and hotels (base project notebook 01; architecture.md, "How a batch flows through")."""
 import csv
 import hashlib
 import json
@@ -52,7 +52,7 @@ def _coordinate(value):
 
 
 def _fallback_coordinates(path: Path):
-    """Hand-fixed coordinates from 3162, keyed by (hotel name, address)."""
+    """Hand-fixed coordinates from the base project, keyed by (hotel name, address)."""
     if not path.is_file():
         return {}
     with open(path, encoding="utf-8", newline="") as f:

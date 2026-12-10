@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN pip install --no-cache-dir torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 COPY pipeline/requirements.txt pipeline/requirements.txt
 RUN pip install --no-cache-dir -r pipeline/requirements.txt
-# NLTK's VADER word list, as 3162's notebook 03 used. Pinned by hash: the download has no signature.
+# NLTK's VADER word list, as the base project's notebook 03 used. Pinned by hash: the download has no signature.
 RUN python -m nltk.downloader -q -d /usr/local/share/nltk_data vader_lexicon \
  && echo "8adba4294eef3964d820bf655e37e61bdc3a341994356af59b74fb3b4a36ce5c  /usr/local/share/nltk_data/sentiment/vader_lexicon.zip" | sha256sum -c -
 

@@ -1,19 +1,19 @@
 ---
 created: 2026-12-07
-type: plan
-status: draft
+type: reference
+status: complete
 tags: [absa, ranking, bayesian-average, pipeline-s05]
 ---
 
 # Ranking hotels for an aspect (stage s05)
 
-Stage s05 turns `hotel_aspect_stats` into `recommendations`, the ranked hotel list the UI shows for one city and one aspect ([architecture.md](architecture.md)). This doc compares three ways to compute that ranking: what 3162 does now, a plain average, and a Bayesian average. Each one gets a worked example and the code it needs. **Decided 2026-12-07: plain average** (section 2). The Bayesian average was the alternative I recommended. It stays documented here in case single-review hotels turn out to dominate the rankings.
+Stage s05 turns `hotel_aspect_stats` into `recommendations`, the ranked hotel list the UI shows for one city and one aspect ([architecture.md](../architecture.md)). This doc compares three ways to compute that ranking: what the base project does now, a plain average, and a Bayesian average. Each one gets a worked example and the code it needs. **Decided 2026-12-07: plain average** (section 2). The Bayesian average was the alternative I recommended. It stays documented here in case single-review hotels turn out to dominate the rankings.
 
 ## The data used here
 
 Two datasets run through every section.
 
-**A made-up example**: five London hotels and the aspect "room". Each number is one review's score for "room", from −1 to +1. 3162 stored exactly this: one number per review per aspect.
+**A made-up example**: five London hotels and the aspect "room". Each number is one review's score for "room", from −1 to +1. The base project stored exactly this: one number per review per aspect.
 
 | Hotel | Mentions | What reviewers said |
 |---|---|---|
@@ -23,11 +23,11 @@ Two datasets run through every section.
 | D | 20 | 10 praise (+0.60), 10 complaints (−0.55) |
 | E | 12 | 3 praise (+0.40), 9 complaints (−0.50) |
 
-**Real data**: 3162's `sample_review_w_aspects.csv` (10,051 reviews), London and "room", the pair with the most data: 280 hotels, 986 mentions. It comes from 3162's older run, so the new pipeline's numbers will differ. Treat it as an illustration.
+**Real data**: the base project's `sample_review_w_aspects.csv` (10,051 reviews), London and "room", the pair with the most data: 280 hotels, 986 mentions. It comes from the base project's older run, so the new pipeline's numbers will differ. Treat it as an illustration.
 
 All numbers in this doc were computed by the code in it, on 2026-12-07.
 
-## 1. What 3162 does now
+## 1. What the base project does now
 
 **How it works**
 
@@ -44,7 +44,7 @@ Result: **A (100), B (71.4), C (9.2)**.
 - **One hotel always vanishes.** Whoever is last after step 3 scores exactly 0, so step 4 drops it.
 - **Scores move when other hotels change.** Add Hotel F with one +0.20 review, and nothing about A to D changes, yet B goes 71.4 → 73.1, C 9.2 → 14.4, and D comes back at 5.8. With new batches arriving all the time, every score would jump on every batch.
 
-**On real data.** 3162 ranks Britannia International Hotel Canary Wharf **2nd** for London rooms on 22 mentions. Its average, +0.151, is **below** the London average of +0.167. It shows 184 of the 280 hotels and drops the rest.
+**On real data.** base project ranks Britannia International Hotel Canary Wharf **2nd** for London rooms on 22 mentions. Its average, +0.151, is **below** the London average of +0.167. It shows 184 of the 280 hotels and drops the rest.
 
 **Code** (for reference only; this is the behaviour being replaced):
 
@@ -64,7 +64,7 @@ class AspectStats:
         return self.score_sum / self.mentions
 
 
-def rank_3162(rows: list[AspectStats]) -> list[tuple[int, float]]:
+def rank_base_project(rows: list[AspectStats]) -> list[tuple[int, float]]:
     """Sum per hotel, drop negatives, min-max to 0..100, drop the 0."""
     kept = [r for r in rows if r.score_sum >= 0]
     if not kept:
@@ -88,7 +88,7 @@ def rank_3162(rows: list[AspectStats]) -> list[tuple[int, float]]:
 
 C wins on a single review. Evan Miller's article "How Not To Sort By Average Rating" (2009) lists this as a wrong solution: it's fine with lots of ratings and fails with a few.
 
-**On real data, it fails badly, because our data is thin.** In 3162's data, **87%** of hotel and aspect combinations have exactly one mention, and 98% have three or fewer. For London rooms:
+**On real data, it fails badly, because our data is thin.** In the base project's data, **87%** of hotel and aspect combinations have exactly one mention, and 98% have three or fewer. For London rooms:
 
 | Rank | Hotel | Mentions | Average |
 |---|---|---|---|
@@ -112,16 +112,18 @@ def rank_plain_average(rows: list[AspectStats], min_mentions: int = 1) -> list[t
     return sorted(((r.hotel_id, r.average) for r in eligible), key=lambda s: (-s[1], s[0]))
 ```
 
-The same in SQL, as stage s05 would run it for one city and aspect:
+The same in SQL, for one city and aspect. Stage s05 runs this for every touched pair (`pipeline/stages/s05_rank.py`):
 
 ```sql
-SELECT ROW_NUMBER() OVER (ORDER BY (s.pos_sum + s.neg_sum) / s.mentions DESC, s.hotel_id) AS rank,
+SELECT ROW_NUMBER() OVER (ORDER BY (s.pos_sum + s.neg_sum) / s.mentions DESC, h.name, h.id) AS rank,
        s.hotel_id,
        (s.pos_sum + s.neg_sum) / s.mentions AS score
 FROM hotel_aspect_stats s
 JOIN hotels h ON h.id = s.hotel_id
-WHERE h.city = :city AND s.aspect_id = :aspect_id AND s.mentions >= :min_mentions;
+WHERE h.city_id = :city_id AND s.aspect_id = :aspect_id AND s.mentions >= :min_mentions;
 ```
+
+Ties are broken by hotel name (unique within a city), then id. Breaking ties by id alone would make the order depend on the order hotels were first loaded in, so two databases holding the same reviews could rank tied hotels differently, and build-plan A9 compares exactly that. The scores are exact `numeric`, so a tie is a real tie, not a rounding accident.
 
 ## 3. Bayesian average
 
@@ -178,7 +180,7 @@ With all mentions, m comes out at 49, and the top 10 are squeezed between +0.187
 
 London rooms, C = +0.167, m = 49:
 
-| Hotel | Mentions | Own average | 3162 rank | Plain average rank | Bayesian rank |
+| Hotel | Mentions | Own average | Base project rank | Plain average rank | Bayesian rank |
 |---|---|---|---|---|---|
 | Arbor Hyde Park | 5 | +0.504 | 4 | 24 | **1** |
 | Kingsway Hall Hotel | 5 | +0.496 | 5 | 27 | **2** |
@@ -233,14 +235,14 @@ def to_display(score: float) -> float:
 
 `estimate_m` needs only sums, so it works on `hotel_aspect_stats` without reading individual reviews. On the real data it gives the same 48.5 and 16.0 as computing from every review directly.
 
-The same in SQL, as stage s05 runs it for one touched city and aspect. First the prior, then the ranking, replaced in one transaction so the API never sees a half-written list:
+The same in SQL, as s05 would run it for one touched city and aspect if the Bayesian average were adopted (it wasn't; s05 runs the plain average). First the prior, then the ranking, replaced in one transaction so the API never sees a half-written list:
 
 ```sql
 -- 1. typical score C, falling back to the aspect across all cities
 WITH pair AS (
   SELECT SUM(s.pos_sum + s.neg_sum) AS total, SUM(s.mentions) AS n
   FROM hotel_aspect_stats s JOIN hotels h ON h.id = s.hotel_id
-  WHERE h.city = :city AND s.aspect_id = :aspect_id
+  WHERE h.city_id = :city_id AND s.aspect_id = :aspect_id
 ), any_city AS (
   SELECT SUM(pos_sum + neg_sum) AS total, SUM(mentions) AS n
   FROM hotel_aspect_stats WHERE aspect_id = :aspect_id
@@ -251,32 +253,32 @@ FROM pair, any_city;
 
 -- 2. rank and replace
 BEGIN;
-DELETE FROM recommendations WHERE city = :city AND aspect_id = :aspect_id;
-INSERT INTO recommendations (city, aspect_id, rank, hotel_id, score)
-SELECT :city, :aspect_id,
-       ROW_NUMBER() OVER (ORDER BY b.score DESC, b.hotel_id),
+DELETE FROM recommendations WHERE city_id = :city_id AND aspect_id = :aspect_id;
+INSERT INTO recommendations (city_id, aspect_id, rank, hotel_id, score)
+SELECT :city_id, :aspect_id,
+       ROW_NUMBER() OVER (ORDER BY b.score DESC, b.name, b.hotel_id),
        b.hotel_id, b.score
 FROM (
-  SELECT s.hotel_id,
+  SELECT s.hotel_id, h.name,
          (s.pos_sum + s.neg_sum + :m * :prior) / (s.mentions + :m) AS score
   FROM hotel_aspect_stats s JOIN hotels h ON h.id = s.hotel_id
-  WHERE h.city = :city AND s.aspect_id = :aspect_id AND s.mentions > 0
+  WHERE h.city_id = :city_id AND s.aspect_id = :aspect_id AND s.mentions > 0
 ) b;
 COMMIT;
 ```
 
-Both the Python and the SQL were run on 2026-12-07. On the made-up data they gave identical results: C = 0.0968, then B, C, A, D, E with the scores in the table above. The SQL ran on Postgres 16.
+The Python and the SQL give identical results on the made-up data ([checked](../reports/F01-checks.md#design-phase-checks-postgres-16)).
 
 ### What it needs from the rest of the pipeline
 
 - **One extra column.** `hotel_aspect_stats.score_sq_sum`, the sum of squared per-review scores. It's needed only to estimate m, and it updates by addition like the other sums.
-- **New batches.** A batch adds to each hotel's sums and counts, and to the city and aspect totals behind C. A score is then one division. Only touched pairs are re-ranked, as [architecture.md](architecture.md) already plans.
+- **New batches.** A batch adds to each hotel's sums and counts, and to the city and aspect totals behind C. A score is then one division. Only touched pairs are re-ranked, as s05 already does for the plain average ([architecture.md](../architecture.md)).
 - **m on a schedule.** Re-estimate m per aspect on a schedule, not on every batch, so scores don't wobble each time reviews arrive. If the estimate fails (returns `None`), fall back to a default m.
 - **Display.** The fixed 0..100 scale is stable but tight; the top 8 London hotels with zeros dropped all fall between 74.1 and 75.3. Show the rank and "based on N opinions" next to it, so a user can see when a high place rests on one review.
 
 ## 4. A problem for every formula: 62% of scores are exactly 0
 
-Of the 986 London room mentions, **62%** scored exactly 0. Here are the VADER scores 3162 gave common opinion words for "room":
+Of the 986 London room mentions, **62%** scored exactly 0. Here are the VADER scores the base project gave common opinion words for "room":
 
 | VADER gave | Words |
 |---|---|
@@ -307,7 +309,7 @@ The split is rough. It uses a hand-written verb list and treats "the word also a
 
 ### Telling opinions from description: the praise/complaint label
 
-Every review came from the Kaggle **Positive_Review** or **Negative_Review** field, a label 3162 threw away. Matching the stored reviews back to their field gives a baseline: 54% of pairs come from praise halves. A word VADER scores 0 but that appears mostly on one side is an opinion word VADER doesn't know.
+Every review came from the Kaggle **Positive_Review** or **Negative_Review** field, a label the base project threw away. Matching the stored reviews back to their field gives a baseline: 54% of pairs come from praise halves. A word VADER scores 0 but that appears mostly on one side is an opinion word VADER doesn't know.
 
 | Word | In praise | In complaints | Praise share | What it is |
 |---|---|---|---|---|
@@ -359,13 +361,13 @@ The pipeline proposes words and a person approves them. The approved list lives 
 
 After these fixes, a hotel's count is **opinions**, not mentions, so counts shrink. Only 191 of 280 London hotels had any non-zero opinion about the room. A plain average gets weaker as counts shrink: before the fix, 6 of the top 10 London room hotels already rested on one review. Pairing a plain average with a minimum of 3 opinions kept 146 of 280 hotels in the earlier test, and its top 5 had 3 to 5 mentions each.
 
-These numbers come from 3162's older run, which didn't lowercase consistently ("Small" and "Comfy" appear separately). The new pipeline lowercases.
+These numbers come from the base project's older run, which didn't lowercase consistently ("Small" and "Comfy" appear separately). The new pipeline lowercases.
 
 ## Side by side (made-up data)
 
 | Formula | 1st | 2nd | 3rd | 4th | 5th |
 |---|---|---|---|---|---|
-| 3162 (sum + min-max) | A | B | C | D *(dropped)* | E *(dropped)* |
+| The base project (sum + min-max) | A | B | C | D *(dropped)* | E *(dropped)* |
 | Plain average | C | B | A | D | E |
 | Bayesian average (m = 10) | B | C | A | D | E |
 
@@ -373,7 +375,7 @@ Also considered: the **Wilson lower bound**, which Evan Miller's article recomme
 
 ## Open questions
 
-1. ~~Which formula for s05.~~ Decided 2026-12-07: **plain average** (section 2), now in [architecture.md](architecture.md). Still open: whether to add a minimum number of opinions, such as 3.
-2. Zero scores: adopt fixes 1 to 3 from section 4?
-3. The prior fallback threshold (30 mentions), and the default m when the estimate fails.
-4. Whether to also keep a minimum-mentions rule for display, on top of the Bayesian average.
+1. ~~Which formula for s05.~~ Decided: **plain average** (section 2), built in s05. Still open: whether to add a minimum number of mentions, such as 3 ([architecture.md](../architecture.md), open decision 1).
+2. ~~Zero scores.~~ Deferred to [backlog.md](../bolt/F01/backlog.md), item 3.
+3. ~~The prior fallback threshold and the default m.~~ Moot while the Bayesian average isn't used.
+4. ~~A minimum-mentions rule on top of the Bayesian average.~~ Moot for the same reason.

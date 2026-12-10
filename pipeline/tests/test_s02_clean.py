@@ -1,4 +1,4 @@
-"""The 9 apostrophe repairs from 3162's notebook 02 (build-plan A4)."""
+"""The 9 apostrophe repairs from the base project's notebook 02 (build-plan A4)."""
 import pytest
 
 from pipeline.stages.s02_clean_reviews import repair_apostrophes

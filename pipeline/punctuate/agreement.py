@@ -1,9 +1,10 @@
 """Soft check for s02 (build-plan A4): how often the local model puts the same mark after the same word as
-3162's punctuated text did. A report, not a test: 3162 used the 2019 hosted demo, not this file.
+the base project's punctuated text did. A report, not a test: the base project used the 2019 hosted demo, not this file.
 
-    python -m pipeline.punctuate.agreement data/raw/Hotel_Reviews_Sample.csv <raw_review_input_file.txt> [--out FILE]
+    python -m pipeline.punctuate.agreement data/raw/Hotel_Reviews_Sample.csv data/base-project/raw_review_input_file.txt
+        [--out docs/reports/punctuation-agreement.md]
 
-Reviews are matched to 3162 lines by their words alone (lowercase, punctuation removed).
+Reviews are matched to base project lines by their words alone (lowercase, punctuation removed).
 """
 import argparse
 import csv
@@ -11,6 +12,7 @@ import re
 
 from ..stages.s01_fit_dataset import EMPTY_HALVES
 from ..stages.s02_clean_reviews import repair_apostrophes
+from ..extract.parity import frontmatter
 from .model import Punctuator
 
 MARKS = ",.?!:;-"
@@ -34,7 +36,7 @@ def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("sample")
     p.add_argument("reference")
-    p.add_argument("--out", default="punctuation-agreement.md")
+    p.add_argument("--out", default="docs/reports/punctuation-agreement.md")
     args = p.parse_args(argv)
 
     reference = {}
@@ -64,12 +66,12 @@ def main(argv=None):
             confusion[(b or "none", a or "none")] = confusion.get((b or "none", a or "none"), 0) + 1
 
     with open(args.out, "w", encoding="utf-8") as f:
-        f.write("# Punctuation agreement: local model vs 3162's text\n\n")
-        f.write(f"Distinct sample reviews: {len(texts)}. Matched to a 3162 line by their words: {matched}.\n\n")
+        f.write(frontmatter("absa, punctuator, agreement") + "# Punctuation agreement: local model vs the base project's text\n\n")
+        f.write(f"Distinct sample reviews: {len(texts)}. Matched to a base project line by their words: {matched}.\n\n")
         f.write("| Measure | Value |\n|---|---|\n")
         f.write(f"| Word slots with the same mark (or both none) | {same / slots:.1%} ({same} of {slots}) |\n")
         f.write(f"| Reviews punctuated identically | {exact / matched:.1%} ({exact} of {matched}) |\n\n")
-        f.write("## Most common disagreements (3162 mark -> local mark)\n\n| 3162 | local | count |\n|---|---|---|\n")
+        f.write("## Most common disagreements (base project mark -> local mark)\n\n| Base project | local | count |\n|---|---|---|\n")
         for (b, a), n in sorted(((k, v) for k, v in confusion.items() if k[0] != k[1]), key=lambda kv: -kv[1])[:10]:
             f.write(f"| {b} | {a} | {n} |\n")
     print(f"matched {matched}, slot agreement {same / slots:.1%}, identical {exact / matched:.1%} -> {args.out}")

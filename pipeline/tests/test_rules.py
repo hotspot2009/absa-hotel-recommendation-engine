@@ -64,7 +64,7 @@ def test_negation_by_not_on_the_opinion():
 
 
 def test_negation_by_no_determiner_on_the_aspect():
-    # "No real complaints" -> ("not real", "complaint"), as 3162's output has it
+    # "No real complaints" -> ("not real", "complaint"), as the base project's output has it
     g = graph(("No", "no", 3, "det"), ("real", "real", 3, "amod"), ("complaints", "complaint", 0, "root"))
     assert extract_from_graph(g) == [("not real", "complaint")]
 

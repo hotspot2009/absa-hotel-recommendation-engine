@@ -5,16 +5,16 @@ status: complete
 tags: [absa, legacy, hotel-reviews, flask, nlp]
 ---
 
-# The 3162 prototype: how it worked and what to keep
+# The base project: how it worked and what to keep
 
-`hotspot2009/3162` was the first version of this project: an aspect-based hotel search for six European cities, built between 22 Dec 2018 and 10 Feb 2019 (24 commits). You pick a city, type an aspect such as "room" or "staff", and it ranks hotels by how positively reviewers talked about that aspect. It ran on Heroku; that app is gone (the URL returned 404 on 2026-12-06).
+The base project, [hotspot2009/3162](https://github.com/hotspot2009/3162), was the first version of this project: an aspect-based hotel search for six European cities, built between 22 Dec 2018 and 10 Feb 2019 (24 commits). You pick a city, type an aspect such as "room" or "staff", and it ranks hotels by how positively reviewers talked about that aspect. It ran on Heroku; that app is gone (the URL returned 404 on 2026-12-06).
 
 This page is the study of that repo, so the rebuild in this repo can reuse what worked and skip what didn't. Everything here comes from reading the code, the data files and `Code Deliverables.pdf` in the clone at `reference/clones/3162`. Items marked **inferred** are my reading of the evidence, not something the code states.
 
 ## The shape
 
 ```
-Kaggle hotel reviews CSV (6,445 rows sampled)
+Kaggle hotel reviews CSV (sample: 6,445 lines, 5,891 rows)
   01 Fitting Dataset.ipynb      split each row into a positive and a negative review, tag the city
   02 Clean Reviews.ipynb        restore punctuation via a remote RNN punctuator (HTTP call per review)
   StanfordAspectExtraction.jar  dependency parse -> (opinion word, aspect) pairs per review   [not in repo]
@@ -24,7 +24,7 @@ Kaggle hotel reviews CSV (6,445 rows sampled)
 ```
 
 ```
- 3162/
+ hotspot2009/3162/
  |-- routes.py                 # Flask app: 2 routes, loads 5 pickles at import time
  |-- Procfile                  # gunicorn routes:app (Heroku)
  |-- requirements.txt          # web app deps only; notebooks need pandas + nltk, not listed
@@ -42,7 +42,7 @@ Kaggle hotel reviews CSV (6,445 rows sampled)
 ## How a search worked, step by step
 
 1. **Data prep.** Notebook 01 read a sample of the Kaggle reviews CSV. Each row has a `Positive_Review` and a `Negative_Review` field; the notebook stacked them into one `Reviews` column, so one source row became two reviews. City came from the last word of the address (`Kingdom` became London, `Austria` became Vienna, and so on). Hotel coordinates came from a hand-fixed file, `Adjusted_Hotel_Info.csv`, with 1,154 hotels.
-2. **Punctuation.** The dataset's review text has no punctuation, which breaks a dependency parser. Notebook 02 patched split contractions by hand (`s` back to `'s`), then sent each review to `http://bark.phon.ioc.ee/punctuator` with an IPython `!curl` call. That service timed out when I tried it today. The punctuated text went to `raw_review_input_file.txt`, one review per line (43,539 lines).
+2. **Punctuation.** The dataset's review text has no punctuation, which breaks a dependency parser. Notebook 02 patched split contractions by hand (`s` back to `'s`), then sent each review to `http://bark.phon.ioc.ee/punctuator` with an IPython `!curl` call. That service timed out when I tried it on 2026-12-06. The punctuated text went to `raw_review_input_file.txt`, one review per line (43,539 lines).
 3. **Aspect extraction.** A Java program, `StanfordAspectExtraction.jar`, read that file and wrote `java_output.txt`: one line per review, each a list of `(opinion, aspect)` pairs such as `("very comfortable","bed")`. The jar and its source lived on Google Drive and are not in the repo.
 4. **Sentiment.** Notebook 03 ran NLTK VADER on each opinion word alone and took the compound score. For each review it summed positive and negative scores per aspect. In the same pass it kept the 3 best reviews per `hotel_aspect` key, judged by that review's positive score for the aspect.
 5. **Database.** Notebook 04 built four dicts and pickled them. The web app loads these, plus the best-reviews dict, into memory on startup.
@@ -60,7 +60,7 @@ timeline_dict: { outer_key: { city: { aspect: [[hotel_key, pos+neg score], ...] 
 
 The notebook calls the outer key of `timeline_dict` a review date. In the shipped pickle all 36 outer keys are reviewer scores (`2.9`, `3.8`, ...). The older `before/timeline_dict.pickle` is keyed by the 6 review dates. It doesn't change the ranking, since the search sums across every outer key anyway (see problem 3).
 
-Per-file shapes and lineage for every notebook are in [3162-notebooks.md](3162-notebooks.md).
+Per-file shapes and lineage for every notebook are in [base-project-notebooks.md](base-project-notebooks.md).
 
 ## Problems worth knowing before the rebuild
 
@@ -80,16 +80,16 @@ Per-file shapes and lineage for every notebook are in [3162-notebooks.md](3162-n
 
 ## What carries into the rebuild
 
-Decided 2026-12-06: the new pipeline follows notebooks 01 to 05 stage by stage, in Python, writing to PostgreSQL. A Spring Boot API and a Vue app with a Leaflet map read from it, all in Docker. See [architecture.md](architecture.md).
+Decided 2026-12-06: the new pipeline follows notebooks 01 to 05 stage by stage, in Python, writing to PostgreSQL. A Spring Boot API and a Vue app with a Leaflet map read from it, all in Docker. See [architecture.md](../architecture.md).
 
-Kept from 3162:
+Kept from the base project:
 
 - The product idea: rank hotels in a city by sentiment on the aspect you care about, and show the reviews that back it up.
 - The UI flow: city plus aspect in, map plus ranked list plus top reviews out.
 - The five-stage pipeline order.
 - The hand-corrected hotel coordinates in `Adjusted_Hotel_Info.csv`, if we stay on the same dataset.
 
-Still open (listed in architecture.md): what replaces the dead punctuator and the lost jar (problems 4, 11, 12), whether to fix the ranking formula (problems 1, 2), and whether to use a fixed aspect list (problem 5).
+Since settled ([architecture.md](../architecture.md), "Stack"): the punctuator model runs locally through a numpy port, the jar's rules are ported to Python on Stanza (problems 4, 11, 12), ranking uses a plain average (problems 1, 2), and the aspect list grows from extraction instead of being fixed (problem 5).
 
 ## Source data
 

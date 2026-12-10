@@ -1,8 +1,9 @@
 """Parity report: the Python port against the Java jar's own output (aspect-extractor.md, "How we prove it matches").
 
-    python -m pipeline.extract.parity <raw_review_input_file.txt> <java_output.txt> [--limit N] [--seed S] [--out FILE]
+    python -m pipeline.extract.parity data/base-project/raw_review_input_file.txt data/base-project/java_output.txt
+        [--limit N] [--seed S] [--out docs/reports/extractor-parity.md]
 
-3162 left the jar's input (43,539 punctuated reviews) and its output, one line each. The report gives the
+The base project left the jar's input (43,539 punctuated reviews) and its output, one line each. The report gives the
 share of lines whose pairs match exactly, pair precision and recall across all lines, and the 50 worst lines.
 --limit picks a random sample of lines, because one full pass takes hours on a laptop CPU.
 """
@@ -13,6 +14,12 @@ import time
 from collections import Counter
 
 PAIR = re.compile(r'\("([^"]*)","([^"]*)"\)')
+
+
+def frontmatter(tags: str) -> str:
+    """The repo's note frontmatter, so a regenerated report keeps it."""
+    import datetime
+    return f"---\ncreated: {datetime.date.today()}\ntype: audit\nstatus: complete\ntags: [{tags}]\n---\n\n"
 
 
 def parse_jar_line(line: str):
@@ -32,7 +39,7 @@ def main(argv=None):
     p.add_argument("answers")
     p.add_argument("--limit", type=int)
     p.add_argument("--seed", type=int, default=2019)
-    p.add_argument("--out", default="parity-report.md")
+    p.add_argument("--out", default="docs/reports/extractor-parity.md")
     args = p.parse_args(argv)
 
     with open(args.input, encoding="utf-8") as f:
@@ -68,7 +75,7 @@ def main(argv=None):
 
     worst = sorted(rows, key=lambda r: (-misses(r), r[0]))[:50]
     with open(args.out, "w", encoding="utf-8") as f:
-        f.write(f"# Extractor parity: Python port vs the Java jar\n\n")
+        f.write(frontmatter("absa, extractor, parity") + "# Extractor parity: Python port vs the Java jar\n\n")
         f.write(f"Lines compared: {len(rows)} of {len(texts)}"
                 + (f" (random sample, seed {args.seed})" if len(rows) < len(texts) else "") + "\n")
         f.write(f"Run time: {time.time() - started:.0f} s\n\n")

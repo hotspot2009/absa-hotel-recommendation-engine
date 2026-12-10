@@ -1,4 +1,4 @@
-"""s02 clean reviews: restore apostrophes as 3162's notebook 02 did, then punctuate with the local model."""
+"""s02 clean reviews: restore apostrophes as the base project's notebook 02 did, then punctuate with the local model."""
 
 # notebook 02 adjust_para: the dataset split contractions into separate tokens ("it s", "don t").
 APOSTROPHE_TOKENS = {"s": "'s", "t": "'t", "d": "'d", "ll": "'ll", "m": "'m",

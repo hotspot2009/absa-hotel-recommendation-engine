@@ -5,9 +5,9 @@ status: complete
 tags: [absa, legacy, pipeline, data-lineage]
 ---
 
-# The 3162 notebooks: inputs and outputs
+# The base project's notebooks: inputs and outputs
 
-This doc covers the five notebooks in `3162/codes`, run in order 01 to 05, plus the Java jar that runs between 02 and 03. For each one it lists the files read and written in `codes/Stored Data/`, with their real shape. The new Python pipeline follows these steps, so this is its spec. The wider study of 3162 is in [legacy-3162.md](legacy-3162.md).
+This doc covers the five notebooks in the base project's `codes/` folder, run in order 01 to 05, plus the Java jar that runs between 02 and 03. For each one it lists the files read and written in `codes/Stored Data/`, with their real shape. The new Python pipeline follows these steps, so this is its spec. The wider study of the base project is in [base-project-study.md](base-project-study.md).
 
 I took the shapes by loading every file in `Stored Data/` on 2026-12-06. Before loading the pickles, I checked that they only call pandas, numpy and collections constructors. Row counts are what's stored now. Where a stored file doesn't match what the notebook code would produce, the doc says so.
 
@@ -131,7 +131,7 @@ java -jar StanfordAspectExtraction.jar raw_review_input_file.txt java_output.txt
 [("very comfortable","bed"), ("smart","bathroom"), ("friendly","staff"), ("quiet","location")]
 ```
 
-The README says it uses Stanford CoreNLP enhanced dependencies. The jar and its source were kept on Google Drive and aren't in the repo, so the exact rules are unknown. **Inferred from the output:** it pairs a noun with its adjective modifier and keeps adverbs and negation in the opinion (`"not real"`, `"very comfortable"`). It also lemmatizes the aspect (`complaint`, not `complaints`).
+The README says it uses Stanford CoreNLP enhanced dependencies. The jar and its source were kept on Google Drive and aren't in the repo. The exact rules were later recovered from the jar's bytecode ([aspect-extractor.md](aspect-extractor.md)). **Inferred from the output, before that:** it pairs a noun with its adjective modifier and keeps adverbs and negation in the opinion (`"not real"`, `"very comfortable"`). It also lemmatizes the aspect (`complaint`, not `complaints`).
 
 ## 03 Aspect Based Sentiment Analysis
 
@@ -219,7 +219,7 @@ A scratchpad for the search ranking. It writes nothing. The same functions were 
 
 ## What this means for the new pipeline
 
-1. Every stage must be rerunnable from the raw CSV. In 3162 the files that shipped came from at least three different runs.
+1. Every stage must be rerunnable from the raw CSV. In the base project the files that shipped came from at least three different runs.
 2. The hidden steps need to be written down as code: dropping `No Negative`/`No Positive`, filtering aspects, and the larger hotel table.
 3. Index alignment between stages should use a review id, not row position or pandas index labels.
-4. Steps 02 and the jar depend on things that no longer exist. The replacements are open decisions in [architecture.md](architecture.md).
+4. Steps 02 and the jar depend on things that no longer exist. Their replacements, a local punctuator and a Python port of the jar, are settled in [architecture.md](../architecture.md), "Stack".

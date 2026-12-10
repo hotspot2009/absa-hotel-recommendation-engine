@@ -1,4 +1,4 @@
-# Build context is the api/ folder. Tests need Postgres, so they run separately (see api/README.md).
+# Build context is the api/ folder. Tests need Postgres, so they run separately (see AGENTS.md, "Build and test").
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
 COPY pom.xml .

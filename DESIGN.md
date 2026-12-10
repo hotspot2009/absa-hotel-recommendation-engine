@@ -193,7 +193,7 @@ A two-voice palette: a dark, structural mulberry and a single acid lime, on cool
 - **Strong Rule** (`rule-strong`): borders on controls (chips, selects, page buttons, ghost buttons) and the city-average bar.
 - **Track** (`track`): the empty part of bars, and loading skeletons.
 - **Rail Muted** (`rail-muted`): secondary text on the mulberry rail and dialog header. 7.86:1.
-- **Error Surface / Error Rule** (`error-surface`, `error-rule`): the "no city here" plate and error panels. **Rust text on Error Surface measures 4.46:1, just under AA for its 17px bold label. Darken the text, or lighten the surface, before shipping.**
+- **Error Surface / Error Rule** (`error-surface`, `error-rule`): the "no city here" plate and error panels. Rust #b84a1f on Error Surface measured 4.46:1, just under AA. The Vue build sets text on this surface in a darker rust, `--neg-on-tint: #a8431b` (5.17:1 here, 6.03:1 on white); sentiment swatches keep #b84a1f.
 
 ### Named Rules
 **The One Bold Column Rule.** Lime marks the searched aspect and the active selection, and nothing else. If lime appears anywhere that isn't the aspect or the current choice, it's a bug.
@@ -236,7 +236,7 @@ A two-voice palette: a dark, structural mulberry and a single acid lime, on cool
 - **Spacing.** Built on a 4px step: 4, 8, 12, 16, 24, 32, 48. Panels use 24px padding (16px on phones), and board cells 12px.
 - **Breakpoints.**
   - **960px:** the location step stacks with the map on top, and results switch to a list/map toggle showing one pane at a time.
-  - **640px:** side padding drops to 16px, the board loses its overall-score column and side borders, and the dialog goes full-screen.
+  - **640px:** side padding drops to 16px, the board loses its side borders and the "from your pin" part of each distance, and the dialog goes full-screen.
 
 ## Elevation & Depth
 
@@ -298,12 +298,12 @@ The ranked list, built as a real table.
 Map markers are 30px square plates in mulberry with a white 2px border, the rank number in 700 weight, and the Marker shadow. The active marker turns lime with a mulberry border and scales to 1.18. The dropped location pin is a separate drawn pin, not a plate.
 
 ### Hotel Dialog
-It has a sticky mulberry header with the hotel name in Headline type, a muted sub-line, and the overall guest score at the right. The body sections are divided by Rules.
-- **Aspect comparison:** horizontal bars, mulberry for the hotel and Strong Rule grey for the city average, on Track.
+It has a sticky mulberry header with the hotel name in Headline type, a muted sub-line, and the close button at the right. The reference UI also shows the overall guest score there; the API contract has no overall score, so the Vue build leaves it out. The body sections are divided by Rules.
+- **Aspect comparison:** horizontal bars, mulberry for the hotel and Strong Rule grey for the city average, on Track. Scores can be negative, so the bars grow from a centre zero line.
 - **Strongest and weakest aspects:** mini tables with uppercase muted headers.
-- **Best reviews:** reviews in 2px boxes. The aspect word is highlighted with Lime Wash and a 2px lime underline, and the opinion word is set bold.
+- **Best reviews:** reviews in 2px boxes. The aspect word is highlighted with Lime Wash and a 2px lime underline. The reference UI also sets the opinion word bold; the API doesn't return where the opinion sits in the text, so the Vue build marks the aspect only.
 
-The sentiment split bar (blue, grey, rust segments with a square-swatch legend) is styled here but is **not in the first build** (furtherimprovements.md, item 1).
+The sentiment split bar (blue, grey, rust segments with a square-swatch legend) is styled here but is **not in bolt F01** (backlog.md, item 1).
 
 ### States
 Empty, loading and error panels are paper with a Rule border, a Headline-sized heading, muted body capped at 60ch, and chip or button actions. Error panels use the Error Rule border and a rust heading. Loading uses 12px shimmer skeletons on Track.
