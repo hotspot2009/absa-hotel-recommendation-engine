@@ -50,17 +50,34 @@ INSERT INTO review_aspects (review_id, hotel_id, aspect_id, opinion, sentiment)
 SELECT 200 + g, g, 1, 'nice', 0.4215 FROM generate_series(13, 15) g;
 
 -- s04
-INSERT INTO hotel_aspect_stats (hotel_id, aspect_id, pos_sum, neg_sum, mentions)
-SELECT hotel_id, aspect_id, SUM(pos), SUM(neg), COUNT(*) FROM (
-    SELECT hotel_id, aspect_id, review_id, SUM(GREATEST(sentiment, 0)) AS pos, SUM(LEAST(sentiment, 0)) AS neg
+INSERT INTO hotel_aspect_stats (hotel_id, aspect_id, pos_sum, neg_sum, mentions, score_sq_sum)
+SELECT hotel_id, aspect_id, SUM(pos), SUM(neg), COUNT(*), SUM(x * x) FROM (
+    SELECT hotel_id, aspect_id, review_id, SUM(GREATEST(sentiment, 0)) AS pos, SUM(LEAST(sentiment, 0)) AS neg,
+           SUM(sentiment) AS x
     FROM review_aspects GROUP BY hotel_id, aspect_id, review_id) m
 GROUP BY hotel_id, aspect_id;
 UPDATE aspects a SET mention_count = n.c
 FROM (SELECT aspect_id, COUNT(DISTINCT review_id) AS c FROM review_aspects GROUP BY aspect_id) n WHERE a.id = n.aspect_id;
 
--- s05
+-- s05, with m fixed at 2 for easy hand checks. Every pair here has under 30 mentions, so each borrows C from its
+-- aspect across all cities (scope all_cities), as s05_rank.py does below MIN_PAIR_MENTIONS.
+INSERT INTO ranking_params (id, m, aspects_used) VALUES (1, 2.00, 0);
+
+INSERT INTO pair_priors (city_id, aspect_id, prior, scope)
+SELECT pair.city_id, pair.aspect_id,
+       CASE WHEN pair.n >= 30 THEN pair.total / pair.n ELSE asp.total / asp.n END,
+       CASE WHEN pair.n >= 30 THEN 'city' ELSE 'all_cities' END
+FROM (SELECT h.city_id, s.aspect_id, SUM(s.pos_sum + s.neg_sum) AS total, SUM(s.mentions) AS n
+      FROM hotel_aspect_stats s JOIN hotels h ON h.id = s.hotel_id GROUP BY 1, 2) pair
+JOIN (SELECT aspect_id, SUM(pos_sum + neg_sum) AS total, SUM(mentions) AS n FROM hotel_aspect_stats GROUP BY 1) asp
+  USING (aspect_id);
+
 INSERT INTO recommendations (city_id, aspect_id, rank, hotel_id, score)
-SELECT h.city_id, s.aspect_id,
-       ROW_NUMBER() OVER (PARTITION BY h.city_id, s.aspect_id ORDER BY (s.pos_sum + s.neg_sum) / s.mentions DESC, h.name, h.id),
-       s.hotel_id, (s.pos_sum + s.neg_sum) / s.mentions
-FROM hotel_aspect_stats s JOIN hotels h ON h.id = s.hotel_id WHERE s.mentions >= 1;
+SELECT b.city_id, b.aspect_id,
+       ROW_NUMBER() OVER (PARTITION BY b.city_id, b.aspect_id ORDER BY b.score DESC, b.name, b.hotel_id),
+       b.hotel_id, b.score
+FROM (SELECT h.city_id, s.aspect_id, s.hotel_id, h.name,
+             (s.pos_sum + s.neg_sum + 2.00 * p.prior) / (s.mentions + 2.00) AS score
+      FROM hotel_aspect_stats s JOIN hotels h ON h.id = s.hotel_id
+      JOIN pair_priors p ON p.city_id = h.city_id AND p.aspect_id = s.aspect_id
+      WHERE s.mentions >= 1) b;

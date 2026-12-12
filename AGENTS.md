@@ -52,7 +52,7 @@ README.md                 for people: who it's for, how it works, its principles
 - **`data/` and `models/` are never committed.** Model files are checked against `models/SHA256SUMS` at startup, and a mismatch stops the run.
 - **Never load the base project's pickles.** They can run code. Nothing in this repo needs them.
 - **Decisions that belong to Niaz stay open** until he makes them: a minimum number of mentions before a hotel is ranked, the extractor's pass mark and which of its quirks to fix, and how the pipeline is triggered. Build without them; don't pick.
-- **UI work follows DESIGN.md.** Lime marks only the searched aspect and the current selection. Sentiment is blue (positive) and rust (negative). Every number uses tabular figures. Every control gets a visible 3px focus ring.
+- **UI work follows DESIGN.md.** Lime marks only the searched aspect and the current selection. Lava marks what you can press. Sentiment is blue (positive) and crimson (negative). Every number uses tabular figures. Every control gets a visible 3px focus ring.
 
 ## Build and test
 
@@ -61,6 +61,7 @@ Run everything from the repo root. On Windows with Git Bash, prefix `docker run 
 | Part | Command |
 |---|---|
 | Stack | `docker compose up -d`, then `docker compose run --rm pipeline ingest data/raw/Hotel_Reviews_Sample.csv` |
+| After a ranking change | `docker compose run --rm pipeline rebuild --from s04` (about 10 seconds, nothing re-parsed), then `docker compose run --rm pipeline estimate-m` to re-estimate m and re-rank |
 | Pipeline dev image | `docker build -f pipeline/Dockerfile --target dev -t absa-pipeline:dev .` |
 | Pipeline unit tests | `docker run --rm -v "$PWD:/app" -w /app absa-pipeline:dev python -m pytest -q pipeline/tests` |
 | Pipeline database tests | the same on `--network absa-hotel-engine_default` with `PGHOST=db PGUSER=absa PGPASSWORD=absa PGDATABASE=absa_test`. Create and migrate `absa_test` first: `docker compose exec db psql -U absa -c "CREATE DATABASE absa_test"`, then `docker compose run --rm -e FLYWAY_URL=jdbc:postgresql://db:5432/absa_test migrate` |
@@ -83,6 +84,8 @@ The measurements behind the first four are in [docs/reports/performance.md](docs
 - **NLTK 3.10 refuses world-writable download folders.** The image downloads the VADER lexicon to `/usr/local/share/nltk_data` and pins its hash.
 - **The API takes over a minute to start**, and nginx returns 502 until it's up.
 - **On Windows, run Vite through `node node_modules/vite/bin/vite.js`.** Launchers can't run the `npx` shim.
+- **Leaflet 1.9 markers with `keyboard: true` take focus but ignore Enter.** The city pins add their own keydown handler; any new keyboard-operable marker needs one too.
+- **Run `rebuild --from s04` before the first `estimate-m` after migrating to V2.** V2 adds `score_sq_sum` as 0, so an estimate taken before the rebuild has no noise to measure and falls back to m = 10.
 - **A hot reload can leave the Vue results view stuck on "Loading"**: reload the page before trusting a state check.
 - **Spring Boot 4 moved its test modules.** `@AutoConfigureMockMvc` is in `org.springframework.boot.webmvc.test.autoconfigure`. JsonPath reads long decimals as `BigDecimal`, so compare scores with a tolerance matcher. The OpenAPI validator adds `additionalProperties: false` to each `allOf` part, so that one check is switched off in the tests.
 - **An older attempt left Docker leftovers**: containers `hotel-*` and volume `absa-hotel-recommendation-engine_pgdata`. The compose project here is named `absa-hotel-engine` so it never touches them. Leave them alone unless Niaz says otherwise.

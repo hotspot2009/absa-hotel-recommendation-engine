@@ -64,7 +64,7 @@ public class ApiController {
         requireCity(cityId);
         ReadQueries.RankingSummary summary = queries.ranking(cityId, found.getId());
         return new RecommendationPage(page, ReadQueries.PAGE_SIZE, summary.total(), summary.cityAverage(),
-                queries.page(cityId, found.getId(), page));
+                summary.cityAverageScope(), queries.page(cityId, found.getId(), page));
     }
 
     @GetMapping("/hotels/{id}")
@@ -75,8 +75,11 @@ public class ApiController {
                 hotel.getCity().getName(), hotel.getLat(), hotel.getLng());
 
         AspectOfHotel aspectOfHotel = queries.hotelAspect(id, found.getId())
-                .map(s -> new AspectOfHotel(found.getName(), s.score(), s.mentions(),
-                        queries.ranking(hotel.getCity().getId(), found.getId()).cityAverage()))
+                .map(s -> {
+                    ReadQueries.RankingSummary pair = queries.ranking(hotel.getCity().getId(), found.getId());
+                    return new AspectOfHotel(found.getName(), s.score(), s.average(), s.mentions(),
+                            pair.cityAverage(), pair.cityAverageScope());
+                })
                 .orElse(null);
 
         List<AspectScore> strongest = queries.rankedAspects(id, false, 3);

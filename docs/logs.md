@@ -11,15 +11,22 @@ The current bolt, and every change to the three system docs: [architecture.md](a
 
 ## Current bolt
 
-**None.** F01 finished on 2026-12-11. The next bolt, F02, starts with a discussion and gets its folder, `bolt/F02/`, when its build plan is written.
+None. F02, Bayesian ranking and UI changes, was finished on 2026-12-12. The next bolt starts with a discussion.
 
 | Bolt | Plan | Built | Finished |
 |---|---|---|---|
+| F02 | [build-plan.md](bolt/F02/build-plan.md) | 2026-12-11 ([checks](reports/F02-checks.md)) | 2026-12-12 |
 | F01 | [build-plan.md](bolt/F01/build-plan.md) | 2026-12-07 ([checks](reports/F01-checks.md)) | 2026-12-11 |
 
 ## Changes to the system docs
 
 Newest first. Each entry gives the date, the bolt, the doc, what changed and why.
+
+### 2026-12-11, F02: Bayesian ranking
+
+- **architecture.md:** the ranking row in "Stack" is now the Bayesian average. s04 also adds `score_sq_sum`; s05 gives the formula, C with its 30-mention all-cities fallback, the stored m, and the extra re-ranking of borrowing pairs. A new "Estimating m" section covers `pipeline estimate-m`. "Rebuilding" adds `--from s04`, and `pair_priors_next` joins the staging tables. "Database" lists V2's `score_sq_sum`, `ranking_params` and `pair_priors`, and the `estimate-m` run kind. "API" now reads every score from `recommendations` and `cityAverage` from `pair_priors`, with the strongest/weakest SQL to match. "UI" step 2 says "click one of the city pins on the map" (it said "city label" until the follow-up changes the same day). Open decision 1 records that 88 of 147 large rankings are still led by one mention. Why: the plain average let single reviews lead 139 of them.
+- **domain-model.md:** new terms "plain average", "typical score (C)" and "m". "Hotel aspect score" is now the Bayesian average, and "City average" is now C, with the all-cities fallback. Rule 9 covers `score_sq_sum`. The API table adds `cityAverageScope` and `aspect.average`. Why: the same as above.
+- **openapi.yaml:** `score` is now the Bayesian score, and the intro gives its formula. `cityAverage` is now C, the typical score hotels are pulled toward. A new `cityAverageScope` (`city` or `allCities`, null with `cityAverage`) is required on the recommendations page and on the hotel's `aspect`. The hotel's `aspect` also gains `average`, the plain average before the pull, and is null when the hotel isn't ranked for the aspect. Examples updated. Why: with the plain average, 139 of the 147 rankings with 20 or more hotels were led by a single mention ([build-plan.md](bolt/F02/build-plan.md), "Why the ranking changes").
 
 ### 2026-12-11, F01
 

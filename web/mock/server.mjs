@@ -26,15 +26,16 @@ function handle(url) {
     const aspect = (q.get("aspect") || "").toLowerCase();
     if (!aspects.some((a) => a.aspect === aspect)) return unknownAspect(aspect);
     const page = Number(q.get("page") || 1);
-    const rows = Number(q.get("cityId")) === 4 && page === 1 ? [{ rank: 1, score: 0.504, mentions: 5, hotel }] : [];
-    return [200, { page, pageSize: 10, total: Number(q.get("cityId")) === 4 ? 1 : 0, cityAverage: Number(q.get("cityId")) === 4 ? 0.167 : null, rows }];
+    const london = Number(q.get("cityId")) === 4;
+    const rows = london && page === 1 ? [{ rank: 1, score: 0.273, mentions: 5, hotel }] : [];
+    return [200, { page, pageSize: 10, total: london ? 1 : 0, cityAverage: london ? 0.18 : null, cityAverageScope: london ? "city" : null, rows }];
   }
   const m = url.pathname.match(/^\/api\/hotels\/(\d+)$/);
   if (m) {
     if (Number(m[1]) !== 812) return [404, { code: "unknown_hotel", message: `No hotel with id ${m[1]}.` }];
     return [200, {
       hotel: { ...hotel, city: "London, United Kingdom" },
-      aspect: { name: "room", score: 0.504, mentions: 5, cityAverage: 0.167 },
+      aspect: { name: "room", score: 0.273, average: 0.504, mentions: 5, cityAverage: 0.18, cityAverageScope: "city" },
       strongest: [{ aspect: "staff", score: 0.71, mentions: 6 }, { aspect: "location", score: 0.58, mentions: 4 }],
       weakest: [{ aspect: "breakfast", score: -0.12, mentions: 3 }],
       reviews: [{ id: 40211, text: "Very comfortable beds and a spotless room.", score: 1.02 }],

@@ -14,7 +14,7 @@ This is a rebuild of a 2019 prototype, [hotspot2009/3162](https://github.com/hot
 
 1. Name an aspect: type it, or pick one of the popular ones.
 2. Drop a pin on the map, or pick a city. The app works out the city from the pin, and the results cover the whole city.
-3. Hotels come back ranked by the plain average of their review sentiment for that aspect, 10 per page, with markers on the map for the current page. A hotel with no coordinates is still listed, just without a marker.
+3. Hotels come back ranked by a Bayesian average of their review sentiment for that aspect, which keeps a hotel with only one or two reviews close to the city's typical score, 10 per page, with markers on the map for the current page. A hotel with no coordinates is still listed, just without a marker.
 4. Open a hotel to see its score against the city average, how many reviews mention the aspect, its strongest and weakest aspects (each with at least 2 mentions), and its best reviews with the aspect highlighted.
 
 The rankings come from aspect extraction: the pipeline finds `(opinion, aspect)` pairs in each review and scores each opinion's sentiment. A sentiment split and reviewer details are deferred ([backlog](docs/bolt/F01/backlog.md), items 1 and 2).
@@ -60,6 +60,11 @@ Bolt F01 ([docs/bolt/F01/](docs/bolt/F01)):
 - [Build plan](docs/bolt/F01/build-plan.md): the order to build in, and the check that proves each step is done
 - [Backlog](docs/bolt/F01/backlog.md): work deliberately left out of this bolt
 - [Reference UI](docs/bolt/F01/ui-reference/index.html): the static design the Vue app was built from
+
+Bolt F02 ([docs/bolt/F02/](docs/bolt/F02)), Bayesian ranking and UI changes:
+
+- [Build plan](docs/bolt/F02/build-plan.md): the steps and their checks, waiting for "build"
+- [Backlog](docs/bolt/F02/backlog.md): work deliberately left out of this bolt
 
 Research ([docs/research/](docs/research)):
 

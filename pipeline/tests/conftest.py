@@ -6,8 +6,8 @@ from pathlib import Path
 import pytest
 
 SAMPLE = Path("data/raw/Hotel_Reviews_Sample.csv")
-TABLES = ("recommendations", "hotel_aspect_stats", "review_aspects", "aspects", "reviews",
-          "hotels", "cities", "pipeline_runs", "ingest_batches")
+TABLES = ("recommendations", "pair_priors", "ranking_params", "hotel_aspect_stats", "review_aspects", "aspects",
+          "reviews", "hotels", "cities", "pipeline_runs", "ingest_batches")
 
 
 def _db_or_skip():
@@ -23,7 +23,7 @@ def conn():
     c = connect()
     with c.cursor() as cur:
         cur.execute("DROP TABLE IF EXISTS aspects_next, review_aspects_next, hotel_aspect_stats_next,"
-                    " recommendations_next")
+                    " recommendations_next, pair_priors_next")
         cur.execute("TRUNCATE " + ", ".join(TABLES) + " RESTART IDENTITY")
     c.commit()
     yield c

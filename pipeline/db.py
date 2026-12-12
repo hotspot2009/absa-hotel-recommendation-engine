@@ -16,16 +16,17 @@ def connect() -> psycopg.Connection:
 
 @dataclass(frozen=True)
 class Tables:
-    """The tables s03 to s05 write. A rebuild points them at the *_next staging copies."""
+    """The tables s03 to s05 write. A rebuild points them at the *_next staging copies.
+    The order matters to the swap: aspects first, because the others reference it."""
     aspects: str = "aspects"
     review_aspects: str = "review_aspects"
     hotel_aspect_stats: str = "hotel_aspect_stats"
     recommendations: str = "recommendations"
+    pair_priors: str = "pair_priors"
 
 
 LIVE = Tables()
-STAGING = Tables(*(f"{name}_next" for name in (LIVE.aspects, LIVE.review_aspects,
-                                               LIVE.hotel_aspect_stats, LIVE.recommendations)))
+STAGING = Tables(*(f"{name}_next" for name in LIVE.__dict__.values()))
 
 
 class RunInProgress(Exception):

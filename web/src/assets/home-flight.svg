@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 350" fill="none">
+  <!-- Decorative flight path for the home page (Niaz's brief, bolt F02). Drawn in mulberry tints from DESIGN.md. -->
+  <path d="M-40 26C70 30 150 92 168 190C186 290 110 348 -40 344Z" fill="#f1e3eb"/>
+  <path d="M0 183C50 168 108 190 150 212C198 236 206 176 176 154C146 132 168 98 206 88"
+        stroke="#c999b3" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="7 7"/>
+  <!-- plane, nose pointing up and right along the path -->
+  <g transform="translate(228 80) rotate(-28)">
+    <path d="M-30-3H20Q32 0 20 3H-30Z M2-3L-10-26H-3L15-3Z M2 3L-10 26H-3L15 3Z M-24-3L-32-13H-27L-18-3Z M-24 3L-32 13H-27L-18 3Z"
+          fill="#c48aa8"/>
+  </g>
+</svg>

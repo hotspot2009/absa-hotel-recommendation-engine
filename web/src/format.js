@@ -5,7 +5,7 @@ export const count = (n) => n.toLocaleString("en-GB");
 export const cityShort = (name) => name.split(",")[0].trim();
 export const cityCountry = (name) => name.split(",").slice(1).join(",").trim();
 
-// Scores are plain averages of review sentiment, roughly -1 to +1. A true minus sign keeps columns aligned.
+// Scores are Bayesian averages of review sentiment, usually -1 to +1. A true minus sign keeps columns aligned.
 export function score(n) {
   if (n == null) return "";
   const fixed = Math.abs(n).toFixed(2);
@@ -13,8 +13,8 @@ export function score(n) {
   return (n > 0 ? "+" : "−") + fixed;
 }
 
-// Where a bar sits on a -range..+range track, growing from the centre line. A mention sums all of one
-// review's opinions about the aspect, so a score can pass 1; the caller widens the range to fit.
+// Where a bar sits on a -range..+range track, growing from the centre line. The dialog keeps every hotel on
+// -1..+1 so bars compare across hotels; a score past that fills its half, and the number shows the real value.
 export function barStyle(n, range = 1) {
   const v = Math.max(-1, Math.min(1, (n ?? 0) / range));
   return { left: (v >= 0 ? 50 : 50 + v * 50) + "%", width: Math.abs(v) * 50 + "%" };

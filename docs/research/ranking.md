@@ -7,7 +7,7 @@ tags: [absa, ranking, bayesian-average, pipeline-s05]
 
 # Ranking hotels for an aspect (stage s05)
 
-Stage s05 turns `hotel_aspect_stats` into `recommendations`, the ranked hotel list the UI shows for one city and one aspect ([architecture.md](../architecture.md)). This doc compares three ways to compute that ranking: what the base project does now, a plain average, and a Bayesian average. Each one gets a worked example and the code it needs. **Decided 2026-12-07: plain average** (section 2). The Bayesian average was the alternative I recommended. It stays documented here in case single-review hotels turn out to dominate the rankings.
+Stage s05 turns `hotel_aspect_stats` into `recommendations`, the ranked hotel list the UI shows for one city and one aspect ([architecture.md](../architecture.md)). This doc compares three ways to compute that ranking: what the base project does now, a plain average, and a Bayesian average. Each one gets a worked example and the code it needs. **Decided 2026-12-07: plain average** (section 2). **Changed 2026-12-11, bolt F02: Bayesian average** (section 3), because single-review hotels did dominate: 139 of the 147 rankings with 20 or more hotels were led by one mention. F02 uses one m for every aspect, the median of the per-aspect estimates (12.40 on the sample), and a 30-mention threshold for the all-cities fallback ([F02 build plan](../bolt/F02/build-plan.md)).
 
 ## The data used here
 
@@ -235,7 +235,7 @@ def to_display(score: float) -> float:
 
 `estimate_m` needs only sums, so it works on `hotel_aspect_stats` without reading individual reviews. On the real data it gives the same 48.5 and 16.0 as computing from every review directly.
 
-The same in SQL, as s05 would run it for one touched city and aspect if the Bayesian average were adopted (it wasn't; s05 runs the plain average). First the prior, then the ranking, replaced in one transaction so the API never sees a half-written list:
+The same in SQL, for one touched city and aspect; s05 runs this since bolt F02, with the m from `ranking_params`. First the prior, then the ranking, replaced in one transaction so the API never sees a half-written list:
 
 ```sql
 -- 1. typical score C, falling back to the aspect across all cities
@@ -375,7 +375,7 @@ Also considered: the **Wilson lower bound**, which Evan Miller's article recomme
 
 ## Open questions
 
-1. ~~Which formula for s05.~~ Decided: **plain average** (section 2), built in s05. Still open: whether to add a minimum number of mentions, such as 3 ([architecture.md](../architecture.md), open decision 1).
+1. ~~Which formula for s05.~~ Decided: **plain average** (section 2) on 2026-12-07, replaced by the **Bayesian average** (section 3) in bolt F02. Still open: whether to add a minimum number of mentions, such as 3 ([architecture.md](../architecture.md), open decision 1).
 2. ~~Zero scores.~~ Deferred to [backlog.md](../bolt/F01/backlog.md), item 3.
-3. ~~The prior fallback threshold and the default m.~~ Moot while the Bayesian average isn't used.
-4. ~~A minimum-mentions rule on top of the Bayesian average.~~ Moot for the same reason.
+3. ~~The prior fallback threshold and the default m.~~ Decided in bolt F02: 30 mentions, and m = 10 when no aspect has the 200 mentions an estimate needs.
+4. A minimum-mentions rule on top of the Bayesian average. Open again: it's the same question as open question 1.

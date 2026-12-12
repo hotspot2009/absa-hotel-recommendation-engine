@@ -6,7 +6,9 @@ info:
     Read-only API over the tables the pipeline writes (see docs/architecture.md).
     Terms such as review, mention, aspect score and city average are defined in docs/domain-model.md.
 
-    Scores are plain averages of review sentiment for one aspect, roughly -1 to +1.
+    A score is a hotel's Bayesian score for one aspect: (sum of its mention scores + m * C) / (mentions + m).
+    C is the typical score for that aspect in the city, and m is how many imaginary mentions at C every hotel
+    starts with, so a hotel with few reviews stays close to C. Scores are usually between -1 and +1.
     A mention is one review's opinions about one aspect, taken together.
 servers:
   - url: http://localhost:8080
@@ -78,9 +80,13 @@ paths:
       summary: Hotels in a city ranked by one aspect, 10 per page
       description: |
         Every hotel in the city with at least one mention of the aspect, ranked by aspect score.
+        `cityAverage` is C, the typical score the city's hotels are pulled toward. `cityAverageScope` is `city` when C
+        comes from the city's own mentions, and `allCities` when the city has too few and C is taken from the aspect
+        across all cities.
         Page `p` holds ranks `(p - 1) * 10 + 1` to `p * 10`. A page past the last one returns an empty `rows`;
         `total` says how many hotels are ranked.
-        A known aspect that no hotel in the city mentions returns 200 with `total: 0` and `cityAverage: null`.
+        A known aspect that no hotel in the city mentions returns 200 with `total: 0`, `cityAverage: null` and
+        `cityAverageScope: null`.
         The UI computes each hotel's distance from the pin itself, so the pin isn't sent.
       parameters:
         - name: cityId
@@ -106,11 +112,12 @@ paths:
               example:
                 page: 1
                 pageSize: 10
-                total: 280
-                cityAverage: 0.167
+                total: 281
+                cityAverage: 0.18
+                cityAverageScope: city
                 rows:
                   - rank: 1
-                    score: 0.504
+                    score: 0.273
                     mentions: 5
                     hotel: { id: 812, name: "Arbor Hyde Park", address: "8 10 Talbot Square Westminster Borough London W2 1TS United Kingdom", lat: 51.5150, lng: -0.1720 }
         "400":
@@ -133,8 +140,9 @@ paths:
       operationId: getHotelDetail
       summary: Everything the hotel dialog shows
       description: |
-        `aspect` is the hotel's score and mentions for the searched aspect, with the same `cityAverage`
-        the results list uses. It's null if the hotel has no mention of that aspect, and `reviews` is then empty.
+        `aspect` is the hotel's score and mentions for the searched aspect, the same score the results list shows,
+        with the same `cityAverage` and `cityAverageScope`. `average` is the plain average of its mention scores,
+        before the pull toward C. `aspect` is null if the hotel isn't ranked for that aspect, and `reviews` is then empty.
         `strongest` and `weakest` are taken from the hotel's aspects with at least 2 mentions, up to 3 each,
         and no aspect appears in both.
         `reviews` are the hotel's 3 reviews with the highest positive opinion score for the aspect.
@@ -157,7 +165,7 @@ paths:
                 $ref: "#/components/schemas/HotelDetail"
               example:
                 hotel: { id: 812, name: "Arbor Hyde Park", address: "8 10 Talbot Square Westminster Borough London W2 1TS United Kingdom", city: "London, United Kingdom", lat: 51.5150, lng: -0.1720 }
-                aspect: { name: "room", score: 0.504, mentions: 5, cityAverage: 0.167 }
+                aspect: { name: "room", score: 0.273, average: 0.504, mentions: 5, cityAverage: 0.18, cityAverageScope: city }
                 strongest:
                   - { aspect: "staff", score: 0.71, mentions: 6 }
                   - { aspect: "location", score: 0.58, mentions: 4 }
@@ -237,13 +245,13 @@ components:
       required: [rank, score, mentions, hotel]
       properties:
         rank: { type: integer, minimum: 1 }
-        score: { type: number, format: double, description: "Hotel aspect score (plain average)." }
+        score: { type: number, format: double, description: "Hotel aspect score (the Bayesian score)." }
         mentions: { type: integer, minimum: 1 }
         hotel: { $ref: "#/components/schemas/HotelSummary" }
 
     RecommendationPage:
       type: object
-      required: [page, pageSize, total, cityAverage, rows]
+      required: [page, pageSize, total, cityAverage, cityAverageScope, rows]
       properties:
         page: { type: integer, minimum: 1 }
         pageSize: { type: integer, enum: [10] }
@@ -252,7 +260,9 @@ components:
           type: number
           format: double
           nullable: true
-          description: Average of the ranked hotels' scores. Null when total is 0.
+          description: C, the typical score for the aspect that hotels are pulled toward. Null when total is 0.
+        cityAverageScope:
+          $ref: "#/components/schemas/CityAverageScope"
         rows:
           type: array
           maxItems: 10
@@ -272,12 +282,16 @@ components:
         aspect:
           type: object
           nullable: true
-          required: [name, score, mentions, cityAverage]
+          required: [name, score, average, mentions, cityAverage, cityAverageScope]
           properties:
             name: { type: string }
-            score: { type: number, format: double }
+            score: { type: number, format: double, description: "The Bayesian score, as in the results list." }
+            average: { type: number, format: double, description: "Plain average of the hotel's mention scores." }
             mentions: { type: integer, minimum: 1 }
             cityAverage: { type: number, format: double }
+            cityAverageScope:
+              type: string
+              enum: [city, allCities]
         strongest:
           type: array
           maxItems: 3
@@ -290,6 +304,12 @@ components:
           type: array
           maxItems: 3
           items: { $ref: "#/components/schemas/BestReview" }
+
+    CityAverageScope:
+      type: string
+      nullable: true
+      enum: [city, allCities, null]
+      description: Where cityAverage came from. Null when cityAverage is null.
 
     AspectScore:
       type: object

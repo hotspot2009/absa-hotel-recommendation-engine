@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 400" fill="none">
+  <!-- Decorative hotel room for the home page (Niaz's brief, bolt F02), after his reference image.
+       Mulberry tints from DESIGN.md. The right edge meets the page edge; the bed ends inside the frame. -->
+  <defs>
+    <clipPath id="br-room">
+      <path d="M360 0H196C96 18 34 108 30 208C26 298 82 366 170 390C236 406 306 400 360 386Z"/>
+    </clipPath>
+    <linearGradient id="br-wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8eff4"/>
+      <stop offset="1" stop-color="#efe1e9"/>
+    </linearGradient>
+    <linearGradient id="br-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6ebf0"/>
+      <stop offset="1" stop-color="#ead2df"/>
+    </linearGradient>
+    <linearGradient id="br-duvet" x1="0" y1="0" x2="0.6" y2="1">
+      <stop offset="0" stop-color="#fefbfd"/>
+      <stop offset="0.55" stop-color="#f8f0f4"/>
+      <stop offset="1" stop-color="#eee0e8"/>
+    </linearGradient>
+    <radialGradient id="br-glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffefd6"/>
+      <stop offset="1" stop-color="#ffefd6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- the sweep: a clear lilac band wrapping the room -->
+  <path d="M360 0H150C52 26 -4 122 2 226C8 312 62 374 136 398C76 352 50 292 52 214C56 112 118 30 226 0Z" fill="#ead3e0"/>
+  <path d="M360 0H196C96 18 34 108 30 208C26 298 82 366 170 390C236 406 306 400 360 386" stroke="#fdfafc" stroke-width="8" stroke-linejoin="round"/>
+
+  <g clip-path="url(#br-room)">
+    <!-- walls, ceiling, floor -->
+    <rect width="360" height="400" fill="url(#br-wall)"/>
+    <path d="M0 0H360V54L190 74L0 64Z" fill="#ecdae4"/>
+    <path d="M0 282H360V400H0Z" fill="#dfc3d2"/>
+    <path d="M0 282H360" stroke="#dcc2d0" stroke-width="2"/>
+
+    <!-- window: a clear skyline at dusk -->
+    <rect x="64" y="96" width="70" height="112" fill="url(#br-sky)"/>
+    <path d="M64 208V170h8v-22h9v14h7v-30h12v26h7v-16h9v28h7v-12h11v42z" fill="#dcc3d2"/>
+    <path d="M64 208V188h11v-10h9v16h11v-8h12v14h9v-12h10v10h8v10z" fill="#b98aa6"/>
+    <rect x="64" y="96" width="70" height="112" stroke="#fdfafc" stroke-width="5"/>
+    <path d="M99 96V208" stroke="#fdfafc" stroke-width="3"/>
+    <rect x="58" y="207" width="82" height="6" rx="2" fill="#fdfafc"/>
+    <path d="M64 213H134L170 300H34Z" fill="#fdf7fa" opacity="0.3"/>
+
+    <!-- curtains: lighter fronts, shaded folds -->
+    <path d="M44 82H156" stroke="#5b1a3a" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M46 84h26c-2 70 1 136 5 198H41c4-62 7-128 5-198z" fill="#a3628a"/>
+    <path d="M56 86c-1 70-1 136-5 196" stroke="#84466b" stroke-width="5" opacity="0.6"/>
+    <path d="M67 86c1 70 2 136 6 196" stroke="#bf87a9" stroke-width="4"/>
+    <path d="M126 84h26c-2 70-4 136 0 198h-36c4-62 12-128 10-198z" fill="#a3628a"/>
+    <path d="M140 86c-1 70-4 136-4 196" stroke="#84466b" stroke-width="5" opacity="0.6"/>
+    <path d="M130 86c0 70-6 136-6 196" stroke="#bf87a9" stroke-width="4"/>
+
+    <!-- framed landscape, centred over the bed -->
+    <rect x="214" y="80" width="112" height="60" rx="2" fill="#f9eff4" stroke="#5b1a3a" stroke-width="3"/>
+    <path d="M221 130c13-15 28-21 43-13s27 5 42-11 13-4 13-4v29h-98z" fill="#d9b2c7"/>
+    <path d="M221 133c19-11 37-13 54-6s26 2 44-7v13h-98z" fill="#b0739a"/>
+    <path d="M221 133c24-5 44-4 63 0s22 0 35-4v8h-98z" fill="#7e3d63"/>
+
+    <!-- nightstand with a lit lamp and a plant -->
+    <circle cx="174" cy="186" r="38" fill="url(#br-glow)" opacity="0.9"/>
+    <rect x="156" y="218" width="36" height="32" rx="3" fill="#7d3c61"/>
+    <rect x="156" y="216" width="36" height="6" rx="2" fill="#95527b"/>
+    <path d="M161 235h26" stroke="#682d4f" stroke-width="2"/>
+    <rect x="171" y="194" width="6" height="22" rx="2" fill="#5b1a3a"/>
+    <path d="M161 168H187L193 196H155Z" fill="#fbecd6"/>
+    <path d="M155 196H193" stroke="#ecd3b8" stroke-width="2"/>
+    <path d="M179 206h9l-1.5 10h-6z" fill="#b0739a"/>
+    <path d="M183 206c-5-4-7-9-5-14 5 3 6 8 5 14z" fill="#7f9a73"/>
+    <path d="M183 206c1-7 5-10 9-11 0 6-4 9-9 11z" fill="#97b08a"/>
+
+    <!-- headboard, tufted, ending inside the frame -->
+    <rect x="198" y="160" width="146" height="104" rx="10" fill="#6f2b50"/>
+    <rect x="198" y="160" width="146" height="10" rx="5" fill="#85416a"/>
+    <circle cx="234" cy="190" r="2" fill="#5a2142"/><circle cx="271" cy="190" r="2" fill="#5a2142"/><circle cx="308" cy="190" r="2" fill="#5a2142"/>
+    <circle cx="252" cy="214" r="2" fill="#5a2142"/><circle cx="290" cy="214" r="2" fill="#5a2142"/>
+
+    <!-- pillows: two sleeping pillows, the right one overlapping, each with an edge tone and a shadow -->
+    <ellipse cx="238" cy="244" rx="38" ry="6" fill="#c9a5ba" opacity="0.55"/>
+    <rect x="206" y="204" width="64" height="38" rx="15" fill="#fdf9fb" stroke="#e4cfdb" stroke-width="1.5"/>
+    <path d="M214 234c14 4 34 4 48 0" stroke="#ecdbe4" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="300" cy="244" rx="40" ry="6" fill="#c9a5ba" opacity="0.55"/>
+    <path d="M262 214c0-8 6-14 14-14h46c8 0 14 6 14 14v14c0 8-6 14-14 14h-46c-8 0-14-6-14-14z" fill="#fefbfd" stroke="#e4cfdb" stroke-width="1.5"/>
+    <path d="M262 222c-4 0-6 6-2 10" stroke="#e0c8d5" stroke-width="2" stroke-linecap="round"/>
+    <path d="M270 234c16 5 38 5 54 0" stroke="#ecdbe4" stroke-width="3" stroke-linecap="round"/>
+    <!-- the plum cushion in front, with a seam and a highlight -->
+    <rect x="238" y="220" width="56" height="34" rx="11" fill="#8b3d63"/>
+    <path d="M246 228c12 2 26 2 38-1" stroke="#b0648d" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M244 248c14 2 28 2 42-1" stroke="#6e2a4e" stroke-width="2" stroke-linecap="round"/>
+
+    <!-- duvet in perspective: narrow at the headboard, wide toward you, rounded at the far corner -->
+    <path d="M202 248H336Q346 248 346 258V354Q346 364 336 364H130Q110 364 116 346Z" fill="url(#br-duvet)"/>
+    <path d="M202 248H336Q346 248 346 258V264H190Z" fill="#fefcfd"/>
+    <path d="M190 264H346" stroke="#e6d4de" stroke-width="2"/>
+    <path d="M160 300Q246 290 340 296" stroke="#ecdde5" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M132 350Q232 338 342 344" stroke="#e5d2dc" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- runner, tapering with the duvet, with a rounded end and a shaded underside -->
+    <path d="M180 306H346V334H156Q146 334 150 324L170 310Q174 306 180 306Z" fill="#7f3560"/>
+    <path d="M152 334H346V341H150Q147 340 149 336Z" fill="#632650"/>
+    <path d="M178 312H342" stroke="#994873" stroke-width="2" stroke-linecap="round"/>
+    <!-- the duvet's front fall, softly rounded -->
+    <path d="M116 346Q110 364 130 364H336Q346 364 346 372V382Q346 388 338 388H130Q116 386 116 374Z" fill="#ebdce4"/>
+    <ellipse cx="232" cy="393" rx="122" ry="7" fill="#c9a5ba" opacity="0.7"/>
+  </g>
+</svg>

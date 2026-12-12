@@ -20,13 +20,14 @@ public final class Dtos {
     }
 
     public record RecommendationPage(int page, int pageSize, long total, Double cityAverage,
-                                     List<RecommendationRow> rows) {
+                                     String cityAverageScope, List<RecommendationRow> rows) {
     }
 
     public record HotelWithCity(long id, String name, String address, String city, Double lat, Double lng) {
     }
 
-    public record AspectOfHotel(String name, double score, int mentions, double cityAverage) {
+    public record AspectOfHotel(String name, double score, double average, int mentions, double cityAverage,
+                                String cityAverageScope) {
     }
 
     public record AspectScore(String aspect, double score, int mentions) {

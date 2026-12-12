@@ -107,6 +107,9 @@ function drawMarkers() {
     }
   }
   map.invalidateSize();
+  // Fit only once the page's hotels are in. Fitting to the pin while loading started a zoom-in, and Leaflet drops a
+  // second fit that arrives mid-animation, so a fast answer left the map zoomed in on every other page change.
+  if (view.value === "loading") return;
   const pinLatLng = L.latLng(q.lat, q.lng);
   map.fitBounds(points.length ? L.latLngBounds(points).extend(pinLatLng) : pinLatLng.toBounds(4000), { padding: [28, 28] });
 }
@@ -156,7 +159,7 @@ onBeforeUnmount(() => { map?.remove(); map = null; });
         <button type="button" :aria-pressed="String(pane === 'list')" @click="showPane('list')"><Icon name="list" />List</button>
         <button type="button" :aria-pressed="String(pane === 'map')" @click="showPane('map')"><Icon name="map" />Map</button>
       </div>
-      <a class="btn btn-ghost" href="#/">Change search</a>
+      <a class="back-btn" href="#/" aria-label="Back to search"><Icon name="left" /></a>
     </div>
     <div class="results-grid">
       <div ref="mapEl" class="results-map map" aria-label="Map of the hotels on this page" />
@@ -249,6 +252,7 @@ onBeforeUnmount(() => { map?.remove(); map = null; });
       </section>
     </div>
     <HotelDialog v-if="detailRow" :row="detailRow" :aspect="query.aspect" :city-name="cityName"
-                 :city-average="data?.cityAverage ?? null" @close="detailRow = null" />
+                 :city-average="data?.cityAverage ?? null" :city-average-scope="data?.cityAverageScope ?? null"
+                 @close="detailRow = null" />
   </main>
 </template>

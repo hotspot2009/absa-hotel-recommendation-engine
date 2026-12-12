@@ -6,7 +6,8 @@ import { store, loadCities, loadAspects } from "../store.js";
 import { go } from "../router.js";
 import { resolveCity } from "../geo.js";
 import { cap, count, km1, cityShort, cityCountry } from "../format.js";
-import { createMap, pinIcon } from "../map.js";
+import { createMap, pinIcon, cityPinIcon } from "../map.js";
+import { HOME_ICONS } from "../tabler-icons.js";
 
 const input = ref(store.last.aspect);
 const aspect = ref(store.last.aspect);
@@ -19,7 +20,8 @@ const pin = ref(store.last.lat != null ? { lat: store.last.lat, lng: store.last.
 const inputEl = ref(null);
 const mapEl = ref(null);
 const stepEl = ref(null);
-let map = null, pinMarker = null;
+let map = null, pinMarker = null, cityLayer = null;
+const CITY_PINS_BELOW_ZOOM = 10; // past city level the city pins would sit on top of hotels
 
 const known = (name) => store.aspects.find((a) => a.aspect === name);
 // The extractor keeps the jar's habit of taking a pronoun subject as an aspect ("it", "we"). Those stay
@@ -101,7 +103,42 @@ function initMap() {
   if (map) return;
   map = createMap(mapEl.value, { center: [48.6, 7.5], zoom: 5 });
   map.on("click", (e) => placePin(e.latlng.lat, e.latlng.lng, true));
+  cityLayer = L.layerGroup();
+  map.on("zoomend", showCityPins);
+  drawCityPins();
   if (pin.value) { drawPin(); map.setView([pin.value.lat, pin.value.lng], 12); }
+  showCityPins();
+}
+
+// One pin per city at its centre, in place of a city dropdown; the city's name shows on hover. Leaflet's keyboard
+// option makes each one a focusable role="button", but Leaflet 1.9 doesn't turn Enter into a click, so the keydown
+// handler does.
+function drawCityPins() {
+  if (!cityLayer) return;
+  cityLayer.clearLayers();
+  for (const city of store.cities) {
+    // The city your pin is in has no city pin of its own, so the two lava pins never sit on top of each other.
+    if (city.lat == null || city.id === cityId.value) continue;
+    const name = cityShort(city.name);
+    const m = L.marker([city.lat, city.lng], { icon: cityPinIcon, keyboard: true, riseOnHover: true, title: name });
+    m.on("add", () => {
+      const el = m.getElement();
+      el?.setAttribute("aria-label", `Choose ${name}`);
+      el?.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        pickCity(city);
+      });
+    });
+    m.on("click", () => pickCity(city));
+    m.addTo(cityLayer);
+  }
+}
+
+function showCityPins() {
+  if (!map || !cityLayer) return;
+  if (map.getZoom() < CITY_PINS_BELOW_ZOOM) cityLayer.addTo(map);
+  else cityLayer.remove();
 }
 
 function drawPin() {
@@ -121,11 +158,13 @@ function placePin(lat, lng, zoomIn) {
   if (zoomIn && hit.value && map.getZoom() < 10) map.setView([lat, lng], 12);
 }
 
-function pickCity(e) {
-  const city = store.cities.find((c) => String(c.id) === e.target.value);
-  if (!city || city.lat == null) return;
-  map.setView([city.lat, city.lng], 12);
+// One zoom level closer, centred on the city (Niaz, 2026-12-11), with your pin at its centre.
+function pickCity(city) {
   placePin(city.lat, city.lng, false);
+  // Focus the pin only once the zoom has finished: Leaflet pans a focused marker into view, and a pan during the
+  // zoom animation cuts the zoom short and leaves the city off centre.
+  map.once("moveend", () => pinMarker?.getElement()?.focus({ preventScroll: true }));
+  map.setView([city.lat, city.lng], map.getZoom() + 1);
 }
 
 function search() {
@@ -134,6 +173,23 @@ function search() {
 }
 
 watch(cityId, (id) => { store.last.cityId = id; });
+watch([() => store.cities, cityId], drawCityPins);
+
+// The decorative icon beside the heading (build-plan F02, D6). It stops while hovered and stays still under
+// reduced motion. Niaz removed its pause button, so WCAG 2.2.2's pause control is a known gap (DESIGN.md).
+const iconAt = ref(0);
+const iconHovered = ref(false);
+const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+const reduceMotion = ref(motionQuery.matches);
+const onMotionChange = (e) => { reduceMotion.value = e.matches; };
+let iconTimer = null;
+onMounted(() => {
+  motionQuery.addEventListener("change", onMotionChange);
+  iconTimer = setInterval(() => {
+    if (!iconHovered.value && !reduceMotion.value) iconAt.value = (iconAt.value + 1) % HOME_ICONS.length;
+  }, 3000);
+});
+onBeforeUnmount(() => { clearInterval(iconTimer); motionQuery.removeEventListener("change", onMotionChange); });
 onMounted(() => { if (stepShown.value) showStep(); });
 onBeforeUnmount(() => { map?.remove(); map = null; });
 </script>
@@ -142,7 +198,14 @@ onBeforeUnmount(() => { map?.remove(); map = null; });
   <main>
     <div class="first" :class="{ 'is-compact': stepShown }">
       <section class="intro" aria-labelledby="intro-h">
-        <h1 id="intro-h">Find a hotel by the one thing you care about</h1>
+        <div class="intro-head">
+          <div class="icon-cycle">
+            <div class="icon-tile" aria-hidden="true" @mouseenter="iconHovered = true" @mouseleave="iconHovered = false">
+              <Transition name="icon-fade" mode="out-in"><Icon :key="HOME_ICONS[iconAt]" :name="HOME_ICONS[iconAt]" /></Transition>
+            </div>
+          </div>
+          <h1 id="intro-h">Find hotels by what matters most</h1>
+        </div>
         <p class="lede">Name an aspect. We rank hotels by what reviewers said about it.</p>
         <form class="searchbar" role="search" novalidate :aria-invalid="invalid ? 'true' : null" @submit.prevent="setAspect(input)">
           <div class="searchbar-field">
@@ -194,7 +257,7 @@ onBeforeUnmount(() => { map?.remove(); map = null; });
           <h2 id="loc-h">Where are you staying?</h2>
           <p class="step-aspect">Ranking by <b>{{ aspect }}</b>.</p>
         </div>
-        <p>Click the map to drop a pin, or drag the pin to move it. We work out the city from the pin.</p>
+        <p>Click the map to drop a pin, or click one of the city pins to start there. Drag the pin to move it. We work out the city from the pin.</p>
         <div v-if="store.citiesState === 'error'" class="plate is-none" role="alert">
           <span class="plate-name">The city list didn't load</span>
           <span class="plate-sub">Without it we can't tell which city the pin is in.</span>
@@ -208,13 +271,6 @@ onBeforeUnmount(() => { map?.remove(); map = null; });
         <div v-else class="plate" aria-live="polite">
           <span class="plate-name">{{ cityShort(hit.city.name) }}</span>
           <span class="plate-sub">{{ cityCountry(hit.city.name) }}, pin {{ km1(hit.km) }} km from the centre</span>
-        </div>
-        <div>
-          <label class="field-label" for="city-select">Or pick a city</label>
-          <select id="city-select" :value="cityId ?? ''" :disabled="store.citiesState !== 'ready'" @change="pickCity">
-            <option value="">Choose a city</option>
-            <option v-for="c in store.cities" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
-          </select>
         </div>
         <button id="search-btn" class="btn btn-primary btn-block" type="button" :disabled="!aspect || !cityId"
                 aria-describedby="search-why" @click="search">Search hotels</button>

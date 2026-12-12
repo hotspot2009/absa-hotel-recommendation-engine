@@ -13,7 +13,11 @@ import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
-/** The aggregate reads. Scores are plain averages, (pos_sum + neg_sum) / mentions (ranking.md, section 2). */
+/**
+ * The aggregate reads. A hotel's score is the Bayesian score s05 stored in recommendations,
+ * (pos_sum + neg_sum + m * C) / (mentions + m) (ranking.md, section 3), so every endpoint shows the same number.
+ * C, the city average, is the one s05 stored in pair_priors alongside the ranking.
+ */
 @Repository
 public class ReadQueries {
     static final int PAGE_SIZE = 10;
@@ -49,14 +53,26 @@ public class ReadQueries {
                 .query((rs, n) -> new AspectCount(rs.getString(1), rs.getLong(2))).list();
     }
 
-    public record RankingSummary(long total, Double cityAverage) {
+    public record RankingSummary(long total, Double cityAverage, String cityAverageScope) {
     }
 
-    /** total and the city average: the mean of the ranked hotels' scores, null when none is ranked. */
+    /** total, and C with where it came from; both null when no hotel is ranked. */
     public RankingSummary ranking(long cityId, long aspectId) {
-        return jdbc.sql("SELECT COUNT(*), AVG(score) FROM recommendations WHERE city_id = :city AND aspect_id = :aspect")
+        return jdbc.sql("""
+                SELECT (SELECT COUNT(*) FROM recommendations WHERE city_id = :city AND aspect_id = :aspect),
+                       (SELECT prior FROM pair_priors WHERE city_id = :city AND aspect_id = :aspect),
+                       (SELECT scope FROM pair_priors WHERE city_id = :city AND aspect_id = :aspect)""")
                 .param("city", cityId).param("aspect", aspectId)
-                .query((rs, n) -> new RankingSummary(rs.getLong(1), dbl(rs, 2))).single();
+                .query((rs, n) -> {
+                    long total = rs.getLong(1);
+                    return total == 0 ? new RankingSummary(0, null, null)
+                            : new RankingSummary(total, dbl(rs, 2), scopeName(rs.getString(3)));
+                }).single();
+    }
+
+    /** pair_priors.scope as openapi.yaml spells it. */
+    static String scopeName(String scope) {
+        return "all_cities".equals(scope) ? "allCities" : scope;
     }
 
     public List<RecommendationRow> page(long cityId, long aspectId, int page) {
@@ -75,23 +91,27 @@ public class ReadQueries {
                 .list();
     }
 
-    public record Stat(double score, int mentions) {
+    /** score is the ranked score; average is the plain average before the pull toward C. */
+    public record Stat(double score, double average, int mentions) {
     }
 
+    /** Empty when the hotel isn't ranked for the aspect. */
     public Optional<Stat> hotelAspect(long hotelId, long aspectId) {
-        return jdbc.sql("SELECT (pos_sum + neg_sum) / mentions, mentions FROM hotel_aspect_stats"
-                        + " WHERE hotel_id = :hotel AND aspect_id = :aspect AND mentions >= 1")
+        return jdbc.sql("SELECT r.score, (s.pos_sum + s.neg_sum) / s.mentions, s.mentions FROM recommendations r"
+                        + " JOIN hotel_aspect_stats s ON s.hotel_id = r.hotel_id AND s.aspect_id = r.aspect_id"
+                        + " WHERE r.hotel_id = :hotel AND r.aspect_id = :aspect")
                 .param("hotel", hotelId).param("aspect", aspectId)
-                .query((rs, n) -> new Stat(rs.getDouble(1), rs.getInt(2))).optional();
+                .query((rs, n) -> new Stat(rs.getDouble(1), rs.getDouble(2), rs.getInt(3))).optional();
     }
 
-    /** The hotel's aspects with at least 2 mentions, best first (ascending=false) or worst first. */
+    /** The hotel's ranked aspects with at least 2 mentions, best first (ascending=false) or worst first. */
     public List<AspectScore> rankedAspects(long hotelId, boolean ascending, int limit) {
         String order = ascending ? "ASC" : "DESC";
-        return jdbc.sql("SELECT a.name, (s.pos_sum + s.neg_sum) / s.mentions AS score, s.mentions"
-                        + " FROM hotel_aspect_stats s JOIN aspects a ON a.id = s.aspect_id"
-                        + " WHERE s.hotel_id = :hotel AND s.mentions >= 2"
-                        + " ORDER BY score " + order + ", a.name LIMIT :limit")
+        return jdbc.sql("SELECT a.name, r.score, s.mentions FROM recommendations r"
+                        + " JOIN hotel_aspect_stats s ON s.hotel_id = r.hotel_id AND s.aspect_id = r.aspect_id"
+                        + " JOIN aspects a ON a.id = r.aspect_id"
+                        + " WHERE r.hotel_id = :hotel AND s.mentions >= 2"
+                        + " ORDER BY r.score " + order + ", a.name LIMIT :limit")
                 .param("hotel", hotelId).param("limit", limit)
                 .query((rs, n) -> new AspectScore(rs.getString(1), rs.getDouble(2), rs.getInt(3))).list();
     }

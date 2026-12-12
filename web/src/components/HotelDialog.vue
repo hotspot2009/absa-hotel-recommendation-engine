@@ -9,6 +9,7 @@ const props = defineProps({
   aspect: { type: String, required: true },
   cityName: { type: String, required: true },
   cityAverage: { type: Number, default: null },
+  cityAverageScope: { type: String, default: null }, // "city" or "allCities"
 });
 const emit = defineEmits(["close"]);
 const dlg = ref(null);
@@ -17,8 +18,12 @@ const detail = ref(null);
 const failed = ref("");
 const returnFocus = document.activeElement;
 
-const own = computed(() => detail.value?.aspect ?? { score: props.row.score, mentions: props.row.mentions, cityAverage: props.cityAverage });
-const range = computed(() => Math.max(1, Math.ceil(Math.max(Math.abs(own.value.score), Math.abs(own.value.cityAverage ?? 0)))));
+const own = computed(() => detail.value?.aspect ?? {
+  score: props.row.score, mentions: props.row.mentions, cityAverage: props.cityAverage, cityAverageScope: props.cityAverageScope,
+});
+// A thin city borrows the aspect's average across all cities, so the label says which one it is.
+const avgLabel = computed(() => (own.value.cityAverageScope === "allCities" ? "All-cities average" : `${props.cityName} average`));
+const avgName = computed(() => (own.value.cityAverageScope === "allCities" ? "all-cities average" : `${props.cityName} average`));
 const diff = computed(() => (own.value.cityAverage == null ? null : own.value.score - own.value.cityAverage));
 const where = computed(() => (props.row.distKm == null ? "no map location" : `${km1(props.row.distKm)} km from your pin`));
 
@@ -64,19 +69,20 @@ onMounted(async () => {
           <div>
             <div class="compare-row is-hotel">
               <span class="label">This hotel</span>
-              <div class="track"><div class="fill" :style="barStyle(own.score, range)" /></div>
+              <div class="track"><div class="fill" :style="barStyle(own.score)" /></div>
               <span class="val">{{ score(own.score) }}</span>
             </div>
             <div v-if="own.cityAverage != null" class="compare-row">
-              <span class="label">{{ cityName }} average</span>
-              <div class="track"><div class="fill is-city" :style="barStyle(own.cityAverage, range)" /></div>
+              <span class="label">{{ avgLabel }}</span>
+              <div class="track"><div class="fill is-city" :style="barStyle(own.cityAverage)" /></div>
               <span class="val">{{ score(own.cityAverage) }}</span>
             </div>
             <p v-if="diff != null" class="diff">
-              <template v-if="Math.abs(diff) < 0.005">The same as the {{ cityName }} average.</template>
-              <template v-else><b>{{ Math.abs(diff).toFixed(2) }} {{ diff > 0 ? "above" : "below" }}</b> the {{ cityName }} average.</template>
+              <template v-if="Math.abs(diff) < 0.005">The same as the {{ avgName }}.</template>
+              <template v-else><b>{{ Math.abs(diff).toFixed(2) }} {{ diff > 0 ? "above" : "below" }}</b> the {{ avgName }}.</template>
             </p>
-            <p class="scale-note">0 is neutral. Above 0, reviewers were positive about the {{ aspect }}; below 0, negative. The bars run from −{{ range }} to +{{ range }}.</p>
+            <p v-if="own.average != null" class="avg-line">Average of {{ own.mentions }} {{ own.mentions === 1 ? "mention" : "mentions" }}: <b>{{ score(own.average) }}</b></p>
+            <p class="scale-note">0 is neutral. Above 0, reviewers were positive about the {{ aspect }}; below 0, negative. The score starts at the {{ avgName }} and moves toward this hotel's own average as more reviews come in.</p>
           </div>
           <div>
             <p class="mentions-line">{{ own.mentions }} {{ own.mentions === 1 ? "mention" : "mentions" }} <span>of {{ aspect }}</span></p>

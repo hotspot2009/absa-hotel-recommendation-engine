@@ -1,4 +1,6 @@
 <script setup>
+import { TABLER } from "../tabler-icons.js";
+
 defineProps({ name: { type: String, required: true } });
 const PATHS = {
   search: ["M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z", "m20 20-3.5-3.5"],
@@ -12,5 +14,7 @@ const PATHS = {
 </script>
 
 <template>
-  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path v-for="d in PATHS[name]" :key="d" :d="d" /></svg>
+  <!-- Tabler icons are static strings from tabler-icons.js, never user input, so v-html is safe here. -->
+  <svg v-if="TABLER[name]" class="icon" viewBox="0 0 24 24" aria-hidden="true" v-html="TABLER[name]" />
+  <svg v-else class="icon" viewBox="0 0 24 24" aria-hidden="true"><path v-for="d in PATHS[name]" :key="d" :d="d" /></svg>
 </template>

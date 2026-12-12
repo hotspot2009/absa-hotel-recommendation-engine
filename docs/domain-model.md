@@ -42,9 +42,12 @@ These are calculated from the entities above. Some are stored for speed, but eac
 |---|---|---|
 | **Mention** | A review that has at least one opinion about an aspect. One review counts as one mention of "room", however many room opinions it holds. | counted in `hotel_aspect_stats.mentions` |
 | **Mention score** | The sum of a review's opinion scores for one aspect. "Clean, very comfortable room" is one mention, scoring clean + very comfortable. | added into `hotel_aspect_stats` |
-| **Hotel aspect score** | A hotel's plain average for an aspect: the sum of its mention scores divided by its number of mentions. | from `hotel_aspect_stats` |
+| **Plain average** | A hotel's sum of mention scores for an aspect divided by its number of mentions. It's the hotel's own evidence, before any pull toward the typical score. | from `hotel_aspect_stats` |
+| **Typical score (C)** | For one city and aspect: the sum of every mention score divided by the number of mentions. A city with fewer than 30 mentions of the aspect uses the aspect's typical score across all cities instead. | `pair_priors` |
+| **m** | How many imaginary mentions at the typical score every hotel starts with. One m serves every aspect; it's estimated from the data and changes only when someone runs `pipeline estimate-m`. | `ranking_params` |
+| **Hotel aspect score** | A hotel's Bayesian average for an aspect: (sum of its mention scores + m × C) / (mentions + m). A hotel with few mentions stays close to C, and its own plain average takes over as mentions grow. | `recommendations.score` |
 | **Ranking** | The hotels in one city that have at least one mention of an aspect, ordered by hotel aspect score. The position is the **rank**. | `recommendations` |
-| **City average** | For one city and aspect: the average of the ranked hotels' aspect scores. | computed by the API |
+| **City average** | The typical score C the hotels in one city are pulled toward for an aspect. When the city borrows C from all cities, the UI calls it the all-cities average. | `pair_priors` |
 | **Best reviews** | A hotel's 3 reviews with the highest positive opinion score for an aspect. | a query, not stored |
 | **Strongest / weakest aspects** | A hotel's 3 highest and 3 lowest aspect scores, among aspects with at least 2 mentions. No aspect appears in both lists. | a query, not stored |
 
@@ -70,7 +73,7 @@ Counting one mention per review follows the base project: its stored data held o
 
 **Scores and rankings**
 
-9. Hotel aspect stats always equal what you'd get by adding up the opinions. That's what makes a rebuild possible: drop the stats, recompute from opinions, and get the same answer.
+9. Hotel aspect stats always equal what you'd get by adding up the opinions, `score_sq_sum` included. That's what makes a rebuild possible: drop the stats, recompute from opinions, and get the same answer.
 10. A hotel is ranked for an aspect only if it has at least one mention of it. Whether to require more is an open decision.
 11. A ranking is always replaced as a whole for one city and aspect. Nobody ever sees half an old ranking and half a new one.
 
@@ -108,6 +111,7 @@ A review records the last stage it finished. A rebuild sends every stored review
 | Hotel aspect score | `score` |
 | Mentions | `mentions` |
 | Rank | `rank` |
-| City average | `cityAverage` |
+| City average | `cityAverage`, with `cityAverageScope` (`city` or `allCities`) |
+| Plain average | `aspect.average` |
 | Best reviews | `reviews[]` |
 | Strongest / weakest aspects | `strongest[]`, `weakest[]` |

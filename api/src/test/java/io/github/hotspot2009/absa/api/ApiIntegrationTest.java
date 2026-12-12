@@ -71,6 +71,9 @@ class ApiIntegrationTest {
     }
 
     /** JsonPath reads long decimals as BigDecimal and short ones as Double; compare either. */
+    /** The room C every London hotel is pulled toward in the fixture: 4.849 / 18. */
+    private static final double ROOM_C = 4.849 / 18;
+
     private static Matcher<Number> near(double expected, double tolerance) {
         return new TypeSafeMatcher<>() {
             @Override
@@ -120,13 +123,17 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.pageSize").value(10))
                 .andExpect(jsonPath("$.total").value(12))
                 .andExpect(jsonPath("$.rows", hasSize(10)))
+                // C for room: London has 15 mentions, under 30, so it borrows room across all cities:
+                // London 1.3845 (hotel 1) + 2.2 (hotels 2 to 12) + Paris 3 * 0.4215 = 4.849, over 18 mentions.
+                // With m = 2, a one-mention hotel scores (x + 2C) / 3, and hotel 1 (4 mentions) (1.3845 + 2C) / 6.
                 .andExpect(jsonPath("$.rows[0].hotel.name").value("London Hotel 02"))
-                .andExpect(jsonPath("$.rows[0].score", near(0.7, 1e-9)))
-                .andExpect(jsonPath("$.rows[4].hotel.name").value("London Hotel 01"))
-                .andExpect(jsonPath("$.rows[4].mentions").value(4))
-                .andExpect(jsonPath("$.rows[4].score", near(0.346125, 1e-9)))
-                .andExpect(jsonPath("$.cityAverage", near((0.346125 + 0.7 + 0.6 + 0.5 + 0.4 + 0.3 + 0.2 + 0.1
-                        + 0.0 - 0.1 - 0.2 - 0.3) / 12, 1e-9)));
+                .andExpect(jsonPath("$.rows[0].score", near((0.7 + 2 * ROOM_C) / 3, 1e-9)))
+                .andExpect(jsonPath("$.rows[3].hotel.name").value("London Hotel 01"))
+                .andExpect(jsonPath("$.rows[3].mentions").value(4))
+                .andExpect(jsonPath("$.rows[3].score", near((1.3845 + 2 * ROOM_C) / 6, 1e-9)))
+                .andExpect(jsonPath("$.rows[4].hotel.name").value("London Hotel 05"))
+                .andExpect(jsonPath("$.cityAverage", near(ROOM_C, 1e-9)))
+                .andExpect(jsonPath("$.cityAverageScope").value("allCities"));
     }
 
     @Test
@@ -148,6 +155,7 @@ class ApiIntegrationTest {
         call("/api/recommendations?cityId=1&aspect=wifi", 200)
                 .andExpect(jsonPath("$.total").value(0))
                 .andExpect(jsonPath("$.cityAverage", nullValue()))
+                .andExpect(jsonPath("$.cityAverageScope", nullValue()))
                 .andExpect(jsonPath("$.rows", hasSize(0)));
     }
 
@@ -186,10 +194,15 @@ class ApiIntegrationTest {
                 .andExpect(jsonPath("$.hotel.city").value("London, United Kingdom"))
                 .andExpect(jsonPath("$.aspect.name").value("room"))
                 .andExpect(jsonPath("$.aspect.mentions").value(4))
-                .andExpect(jsonPath("$.aspect.score", near(0.346125, 1e-9)))
-                .andExpect(jsonPath("$.aspect.cityAverage", near((0.346125 + 0.7 + 0.6 + 0.5 + 0.4 + 0.3 + 0.2
-                        + 0.1 + 0.0 - 0.1 - 0.2 - 0.3) / 12, 1e-9)))
+                // the list's score, and the plain average (0.8 + 0.6249 + 0.4 - 0.4404) / 4 before the pull
+                .andExpect(jsonPath("$.aspect.score", near((1.3845 + 2 * ROOM_C) / 6, 1e-9)))
+                .andExpect(jsonPath("$.aspect.average", near(0.346125, 1e-9)))
+                .andExpect(jsonPath("$.aspect.cityAverage", near(ROOM_C, 1e-9)))
+                .andExpect(jsonPath("$.aspect.cityAverageScope").value("allCities"))
+                // Only hotel 1 mentions staff, location and breakfast, so each one's C is its own average and
+                // its score equals it: staff 0.5176, location 0.51315, room 0.3205, breakfast -0.42115.
                 .andExpect(jsonPath("$.strongest[*].aspect", contains("staff", "location", "room")))
+                .andExpect(jsonPath("$.strongest[0].score", near(0.5176, 1e-9)))
                 .andExpect(jsonPath("$.weakest[*].aspect", contains("breakfast")))
                 .andExpect(jsonPath("$.reviews[*].id", contains(1, 101, 102)))
                 .andExpect(jsonPath("$.reviews[1].text").value("Great room and friendly staff."))
